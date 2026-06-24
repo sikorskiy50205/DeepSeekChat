@@ -65,7 +65,7 @@ dotnet run --project DeepSeekChat.Desktop
 
 ### Лицензия
 
-Проект распространяется под лицензией [Apache License 2.0](LICENSE).
+Проект распространяется под лицензией [Apache License, Version 2.0](LICENSE).
 
 Copyright 2026 sikorskiy50205
 
