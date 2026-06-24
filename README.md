@@ -1,5 +1,7 @@
 # DeepSeekChat
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 Настольный клиент для работы с DeepSeek API под Windows. WPF + WebView2, локальная база чатов на SQLite, вызовы инструментов (файлы, PowerShell, веб-поиск Tavily).
 
 ## Скачать / Download
@@ -61,6 +63,12 @@ dotnet run --project DeepSeekChat.Desktop
 - `DeepSeekChat/` — ASP.NET Core веб-приложение (бэкенд + UI в `wwwroot/`).
 - `DeepSeekChat.Desktop/` — WPF-обёртка, хостит сервер и WebView2.
 
+### Лицензия
+
+Проект распространяется под лицензией [Apache License 2.0](LICENSE).
+
+Copyright 2026 sikorskiy50205
+
 ---
 
 ## English
@@ -113,3 +121,9 @@ dotnet run --project DeepSeekChat.Desktop
 
 - `DeepSeekChat/` — ASP.NET Core web app (backend + UI in `wwwroot/`).
 - `DeepSeekChat.Desktop/` — WPF shell that hosts the server and WebView2.
+
+### License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
+
+Copyright 2026 sikorskiy50205
