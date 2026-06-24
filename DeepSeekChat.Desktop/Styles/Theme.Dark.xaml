@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Тёмная тема шапки и кнопок управления окном. Зеркалит дефолтные значения веб-стиля
+         (см. CSS-переменные bg-main #1e1e1e и bg-panel #1a1a1a в wwwroot/style.css). -->
+
+    <!-- Фон шапки — как .header-custom в вебе (#1e1e1e). -->
+    <SolidColorBrush x:Key="TitleBarBackground" Color="#FF1E1E1E"/>
+
+    <!-- Фон тела окна до того, как WebView2 отрисует страницу. Совпадает с bg-main чата
+         (#1E1E1E), чтобы при медленном старте не было «ступеньки» от более светлого
+         #2D2D30 к более тёмному чату. В светлой теме та же логика — F2F2F2 для обоих. -->
+    <SolidColorBrush x:Key="WindowBackground" Color="#FF1E1E1E"/>
+
+    <!-- Цвет заголовка и глифов кнопок (Min/Max/Close). -->
+    <SolidColorBrush x:Key="TitleBarForeground" Color="#FFFFFFFF"/>
+
+    <!-- Hover/press на Min/Max/Restore — лёгкий «highlight» поверх тёмного фона. -->
+    <SolidColorBrush x:Key="WindowButtonHoverBackground" Color="#33FFFFFF"/>
+    <SolidColorBrush x:Key="WindowButtonPressedBackground" Color="#22FFFFFF"/>
+
+</ResourceDictionary>

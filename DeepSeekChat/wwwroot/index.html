@@ -1,0 +1,2210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DeepSeek Web Chat</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+  <!-- ВАЖНО: применяем тему ДО любых внешних CSS. Иначе Chrome --app красит окно
+       дефолтным белым на время загрузки Bootstrap из CDN (50–200 мс). -->
+  <script>
+    (function() {
+      var theme = 'dark';
+      try {
+        var saved = localStorage.getItem('theme');
+        if (saved === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+          theme = 'light';
+        }
+      } catch (e) { /* localStorage может быть недоступен */ }
+      // Если запущены внутри WebView2 (DeepSeekChat.Desktop) — сразу синхронизируем тему
+      // у WPF-шапки, чтобы при светлой теме она не моргнула тёмной до первого клика.
+      try {
+        if (window.chrome && window.chrome.webview) {
+          window.chrome.webview.postMessage({ type: 'theme', value: theme });
+        }
+      } catch (e) { /* в обычном браузере window.chrome.webview отсутствует */ }
+    })();
+  </script>
+  <style>
+    /* color-scheme подсказывает Chrome рендерить пустой канвас в тёмном (нативные скроллы,
+       дефолтный фон до загрузки CSS). background — на случай если шейдер всё-таки моргнёт. */
+    html { color-scheme: dark; background: #1e1e1e; }
+    html[data-theme="light"] { color-scheme: light; background: #f2f2f2; }
+  </style>
+
+  <!-- Bootstrap 5 CSS (локально — иначе CDN-загрузка блокирует первый paint и окно вспыхивает белым). -->
+  <link href="/lib/bootstrap/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link href="/lib/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+  <!-- Наши стили поверх Bootstrap -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ===== ФИКСИРОВАННАЯ ШАПКА ===== -->
+  <nav class="navbar fixed-top header-custom">
+    <div class="d-flex align-items-center w-100 px-3 gap-3">
+
+      <!-- 1. Лого (прижато влево) -->
+      <span class="navbar-brand mb-0 h1 text-nowrap me-2">DS//dev</span>
+
+      <!-- 2. Поле рабочей директории (только чтение, заполняется кнопкой "+") -->
+      <div class="flex-grow-1">
+        <input type="text" class="form-control form-control-sm search-input" id="workdirInput"
+               placeholder="Рабочая директория проекта (вставьте кнопкой +)" readonly title="Рабочая директория проекта">
+      </div>
+
+      <!-- 3. Круглая кнопка "+" — вставить путь из буфера обмена -->
+      <button class="btn btn-outline-light rounded-circle btn-sm icon-btn" id="pasteWorkdirBtn" title="Вставить путь из буфера">
+        <i class="bi bi-plus-lg"></i>
+      </button>
+
+      <!-- 4. Кнопка с жёлтой папкой (иконка folder-plus) — выбрать папку проекта -->
+      <button class="icon-btn folder-btn" id="browseWorkdirBtn" title="Выбрать папку проекта">
+        <i class="bi bi-folder-plus text-warning fs-5"></i>
+      </button>
+
+      <!-- 5. Индикатор: размер запроса в % от лимита (Настройки → Лимиты) -->
+      <button class="btn proc-btn btn-outline-light icon-btn px-2" id="sizeIndicator"
+              title="Размер последнего запроса от лимита (символов)">0%</button>
+
+      <!-- 6+7. Thinking + радиокнопки (вместе, с маленьким gap) -->
+      <div class="d-flex align-items-center gap-1">
+        <div class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="checkbox" id="thinkingCheck">
+          <label class="form-check-label text-light small text-nowrap" for="thinkingCheck">Thinking</label>
+        </div>
+        <div class="d-flex flex-column gap-0 radio-group">
+        <div class="form-check mb-0 form-check-sm">
+          <input class="form-check-input form-check-input-sm" type="radio" name="mode" id="radioHigh" checked>
+          <label class="form-check-label text-light" for="radioHigh">high</label>
+        </div>
+        <div class="form-check mb-0 form-check-sm">
+          <input class="form-check-input form-check-input-sm" type="radio" name="mode" id="radioMax">
+          <label class="form-check-label text-light" for="radioMax">max</label>
+        </div>
+      </div>
+      </div><!-- /Thinking+radio group -->
+
+      <!-- 8. Два выпадающих списка (один за другим) — Bootstrap Dropdown с треугольником -->
+      <div class="dropdown" id="modelDropdown">
+        <button class="dropdown-btn d-flex align-items-center justify-content-between" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 200px;">
+          <span class="dropdown-label">deepseek-v4-flash</span>
+          <span class="dropdown-arrow"></span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-custom" style="min-width: 200px;">
+          <li><a class="dropdown-item active" href="#" data-model="deepseek-v4-flash">deepseek-v4-flash</a></li>
+          <li><a class="dropdown-item" href="#" data-model="deepseek-v4-pro">deepseek-v4-pro</a></li>
+        </ul>
+      </div>
+      <div class="dropdown" id="modeDropdown">
+        <button class="dropdown-btn d-flex align-items-center justify-content-between" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 100px;">
+          <span class="dropdown-label">Chat</span>
+          <span class="dropdown-arrow"></span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-custom" style="min-width: 100px;">
+          <li><a class="dropdown-item active" href="#" data-mode="chat">Chat</a></li>
+          <li><a class="dropdown-item" href="#" data-mode="code">Code</a></li>
+          <li><a class="dropdown-item" href="#" data-mode="custom">Custom</a></li>
+        </ul>
+      </div>
+
+      <!-- 9. Кружок статуса подключения -->
+      <span class="status-dot ms-1" id="statusDot" title="Статус подключения"></span>
+
+      <!-- 10. Переключатель темы (крайний справа) -->
+      <button class="theme-toggle-btn" id="themeToggleBtn" title="Переключить тему">
+        <i class="bi bi-sun theme-icon-sun"></i>
+        <i class="bi bi-moon-stars theme-icon-moon"></i>
+      </button>
+
+    </div>
+  </nav>
+
+  <!-- ===== ОСНОВНАЯ ОБЛАСТЬ: ЛЕВАЯ ПАНЕЛЬ + MAIN + РУЧКА ===== -->
+  <div class="content-wrapper">
+
+    <!-- Левая панель (ресайзится) -->
+    <aside class="left-panel" id="leftPanel">
+      <!-- Шапка с папкой проекта (последняя секция рабочего пути).
+           Блок всегда виден (чтобы список чатов не прыгал) — меняется только название. -->
+      <div class="project-header" id="projectHeader">
+        <div class="project-label">Проект</div>
+        <div class="project-row">
+          <div class="project-name" id="projectName" title=""></div>
+          <button class="project-clear-btn" id="projectClearBtn" title="Убрать рабочую директорию" style="display: none;">
+            <i class="bi bi-dash-lg"></i>
+          </button>
+        </div>
+      </div>
+      <div class="left-lists">
+        <div class="chats-list-header">Чаты</div>
+        <div class="left-panel-body chats-section" id="chatsList">
+          <!-- Список чатов рендерится JS-ом -->
+        </div>
+        <div class="chats-list-header context-list-header">
+          <span>Контекст</span>
+          <button class="context-open-btn" id="contextOpenBtn" title="Открыть папку контекста в проводнике" disabled>
+            <i class="bi bi-folder2-open"></i>
+          </button>
+        </div>
+        <div class="left-panel-body context-list" id="contextList">
+          <!-- Список прикреплённых файлов чата рендерится JS-ом -->
+        </div>
+      </div>
+      <div class="bottom-input-bar left-bottom-bar">
+        <button class="btn-send" id="newChatBtn" title="Новый чат">
+          <i class="bi bi-plus-lg"></i>
+        </button>
+        <button class="btn-send" id="settingsToggleBtn" title="Настройки">
+          <i class="bi bi-gear"></i>
+        </button>
+        <button class="btn-send" id="scrollTopBtn" title="В начало чата">
+          <i class="bi bi-arrow-up"></i>
+        </button>
+        <button class="btn-send" id="scrollBottomBtn" title="В конец чата">
+          <i class="bi bi-arrow-down"></i>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Ручка-перегородка -->
+    <div class="resize-handle" id="resizeHandle"></div>
+
+    <!-- Main Content (резиновый) -->
+    <main class="main-content" id="mainContent">
+      <!-- Основное тело (чат) -->
+      <div class="main-content-body p-4" id="chatBody">
+        <div class="chat-empty">
+          <div class="empty-icon">🤖</div>
+          <div class="empty-title">DeepSeek Dev Chat</div>
+          <div class="empty-sub">
+            1. Укажи путь к проекту вверху<br>
+            2. Напиши задачу
+          </div>
+        </div>
+      </div>
+
+      <!-- Тело настроек (скрыто по умолчанию) -->
+      <div class="main-content-body settings-body" id="settingsBody" style="display: none;">
+        <!-- Левое меню -->
+        <nav class="settings-nav" id="settingsNav">
+          <div class="settings-nav-header">Настройки</div>
+          <a class="settings-nav-item active" data-section="connection">Подключение</a>
+          <a class="settings-nav-item" data-section="behavior">Поведение</a>
+          <a class="settings-nav-item" data-section="archive">Архив чатов</a>
+          <a class="settings-nav-item" data-section="context">Контекст</a>
+          <a class="settings-nav-item" data-section="limits">Лимиты</a>
+          <a class="settings-nav-item" data-section="timeouts">Таймауты</a>
+          <a class="settings-nav-item" data-section="tesseract">Tesseract OCR</a>
+          <a class="settings-nav-item" data-section="powershell">PowerShell</a>
+          <a class="settings-nav-item" data-section="import">Импорт</a>
+          <a class="settings-nav-item" data-section="balance">Баланс</a>
+          <a class="settings-nav-item" data-section="about">О программе</a>
+        </nav>
+
+        <!-- Правая область -->
+        <div class="settings-content" id="settingsContent">
+          <!-- Секция: Подключение -->
+          <div class="settings-section active" id="section-connection">
+            <h4>Подключение</h4>
+            <div class="mb-3">
+              <label class="form-label text-light small">URL</label>
+              <input type="text" class="form-control form-control-sm search-input" id="setBaseUrl" placeholder="https://api.deepseek.com">
+              <p class="settings-desc">URL API-сервера DeepSeek. По умолчанию — официальный эндпоинт.</p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">API Key</label>
+              <!-- Decoy-инпуты против эвристики «текстовое поле + password = форма логина».
+                   Браузер видит пару username/password ВЫШЕ настоящего setApiKey и предлагает
+                   сохранить / сгенерировать пароль уже для них, а не для реального ключа.
+                   Поля убраны из layout (offscreen) и из tab-обхода, screen-reader их игнорирует. -->
+              <input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true"
+                     style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+              <input type="password" name="password" autocomplete="new-password" tabindex="-1" aria-hidden="true"
+                     style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+
+              <!-- autocomplete="off" + data-* атрибуты — для тех браузеров, которые ловятся
+                   на эти подсказки. В Opera/Chrome основной эффект даёт decoy-пара выше. -->
+              <input type="password" class="form-control form-control-sm search-input" id="setApiKey"
+                     name="deepseek-api-key" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                     data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
+                     placeholder="sk-...">
+              <p class="settings-desc">API-ключ для аутентификации. Хранится локально, не передаётся третьим лицам.</p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Модели</label>
+              <input type="text" class="form-control form-control-sm search-input" id="setModels" placeholder="deepseek-v4-flash, deepseek-v4-pro">
+              <p class="settings-desc">Список доступных моделей через запятую. Первая модель — по умолчанию.</p>
+            </div>
+            <!-- ===== Веб-поиск Tavily ===== -->
+            <hr class="settings-sep">
+            <h5 class="tavily-title">Веб-поиск (Tavily)</h5>
+            <p class="settings-desc">
+              Позволяет модели искать в интернете через api.tavily.com.
+              Получить ключ можно бесплатно на tavily.com (1000 запросов/мес).
+            </p>
+
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="tavilyEnabled">
+              <label class="form-check-label text-light" for="tavilyEnabled">Включить веб-поиск</label>
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label text-light small">Tavily API ключ (tvly-...)</label>
+              <div class="key-input-wrap">
+                <input type="password" class="form-control form-control-sm search-input" id="tavilyKey"
+                       name="tavily-api-key" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                       data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
+                       placeholder="tvly-...">
+                <button type="button" class="key-btn" id="tavilyKeyToggle" title="Показать/скрыть"><i class="bi bi-eye-slash"></i></button>
+                <button type="button" class="key-btn" id="tavilyKeyClear" title="Очистить"><i class="bi bi-x-circle"></i></button>
+              </div>
+            </div>
+
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="tavilyAdvanced">
+              <label class="form-check-label text-light" for="tavilyAdvanced">Разрешить advanced-поиск (2 кредита за запрос)</label>
+            </div>
+
+            <p class="settings-desc mt-3">
+              Использовано запросов: <b id="tavilyQueries">0</b> ≈ <b id="tavilyCredits">0</b> кредитов
+              <a href="#" id="tavilyReset" class="ms-2">Сбросить</a>
+            </p>
+            <p class="settings-desc">
+              basic = 1 кредит Tavily за запрос, advanced = 2. Счётчик локальный
+              (Tavily не публикует API остатка квоты), считаются только успешные запросы.
+            </p>
+
+            <div class="d-inline-flex align-items-center mt-4">
+              <button class="btn btn-primary btn-sm" id="settingsApplyBtn">Применить</button>
+              <span class="text-success small ms-3" id="settingsSavedMsg" style="display:none;">✓ Сохранено</span>
+            </div>
+          </div>
+
+          <!-- Остальные секции — заглушки -->
+          <div class="settings-section" id="section-behavior">
+            <h4>Поведение</h4>
+
+            <!-- Табы режимов -->
+            <div class="behavior-tabs">
+              <button class="behavior-tab active" data-behavior="chat">Chat</button>
+              <button class="behavior-tab" data-behavior="code">Code</button>
+              <button class="behavior-tab" data-behavior="custom">Custom</button>
+            </div>
+
+            <!-- Chat -->
+            <div class="behavior-panel active" id="behavior-chat">
+              <div class="mb-3">
+                <label class="form-label text-light small">Системный промпт</label>
+                <textarea class="form-control form-control-sm search-input" id="behChatPrompt" rows="3" placeholder="Системный промпт для Chat-режима..."></textarea>
+                <p class="settings-desc">Этот промпт отправляется как system-сообщение перед каждым запросом. Оставьте пустым, если не нужен.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Temperature (0–2)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behChatTemperature" min="0" max="2" step="0.1" value="1.0">
+                  <span class="range-value" id="behChatTemperatureVal">1.0</span>
+                </div>
+                <p class="settings-desc">Контролирует случайность. 0 — детерминированные ответы, 2 — максимальная вариативность.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Top P (0–1)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behChatTopP" min="0" max="1" step="0.1" value="1.0">
+                  <span class="range-value" id="behChatTopPVal">1.0</span>
+                </div>
+                <p class="settings-desc">Nucleus sampling: модель выбирает из токенов, чья совокупная вероятность ≥ Top P. 1 — отключено.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Max Tokens (1–65536)</label>
+                <input type="number" class="form-control form-control-sm search-input" id="behChatMaxTokens" min="1" max="65536" placeholder="16384">
+                <p class="settings-desc">Максимальное число токенов в ответе. Ограничивает длину вывода. По умолчанию: 16384.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Presence Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behChatPresencePenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behChatPresencePenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за новые темы. Положительные значения поощряют модель говорить о новом.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Frequency Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behChatFrequencyPenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behChatFrequencyPenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за повторения. Положительные значения снижают дословные повторы.</p>
+              </div>
+            </div>
+
+            <!-- Code -->
+            <div class="behavior-panel" id="behavior-code">
+              <div class="mb-3">
+                <label class="form-label text-light small">Системный промпт</label>
+                <textarea class="form-control form-control-sm search-input" id="behCodePrompt" rows="3" placeholder="Системный промпт для Code-режима..."></textarea>
+                <p class="settings-desc">Этот промпт отправляется как system-сообщение. По умолчанию: «Ты — опытный программист...»</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Temperature (0–2)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCodeTemperature" min="0" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behCodeTemperatureVal">0.0</span>
+                </div>
+                <p class="settings-desc">Контролирует случайность. Для кода обычно 0 — детерминированные ответы.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Top P (0–1)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCodeTopP" min="0" max="1" step="0.1" value="1.0">
+                  <span class="range-value" id="behCodeTopPVal">1.0</span>
+                </div>
+                <p class="settings-desc">Nucleus sampling: модель выбирает из токенов, чья совокупная вероятность ≥ Top P. 1 — отключено.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Max Tokens (1–65536)</label>
+                <input type="number" class="form-control form-control-sm search-input" id="behCodeMaxTokens" min="1" max="65536" placeholder="32768">
+                <p class="settings-desc">Максимальное число токенов в ответе. Ограничивает длину вывода. По умолчанию: 32768.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Presence Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCodePresencePenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behCodePresencePenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за новые темы. Положительные значения поощряют модель говорить о новом.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Frequency Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCodeFrequencyPenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behCodeFrequencyPenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за повторения. Положительные значения снижают дословные повторы.</p>
+              </div>
+            </div>
+
+            <!-- Custom -->
+            <div class="behavior-panel" id="behavior-custom">
+              <div class="mb-3">
+                <label class="form-label text-light small">Системный промпт</label>
+                <textarea class="form-control form-control-sm search-input" id="behCustomPrompt" rows="3" placeholder="Системный промпт для Custom-режима..."></textarea>
+                <p class="settings-desc">Этот промпт отправляется как system-сообщение перед каждым запросом. Оставьте пустым, если не нужен.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Temperature (0–2)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCustomTemperature" min="0" max="2" step="0.1" value="1.0">
+                  <span class="range-value" id="behCustomTemperatureVal">1.0</span>
+                </div>
+                <p class="settings-desc">Контролирует случайность. 0 — детерминированные ответы, 2 — максимальная вариативность.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Top P (0–1)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCustomTopP" min="0" max="1" step="0.1" value="1.0">
+                  <span class="range-value" id="behCustomTopPVal">1.0</span>
+                </div>
+                <p class="settings-desc">Nucleus sampling: модель выбирает из токенов, чья совокупная вероятность ≥ Top P. 1 — отключено.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Max Tokens (1–65536)</label>
+                <input type="number" class="form-control form-control-sm search-input" id="behCustomMaxTokens" min="1" max="65536" placeholder="8192">
+                <p class="settings-desc">Максимальное число токенов в ответе. Ограничивает длину вывода. По умолчанию: 8192.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Presence Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCustomPresencePenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behCustomPresencePenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за новые темы. Положительные значения поощряют модель говорить о новом.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Frequency Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behCustomFrequencyPenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behCustomFrequencyPenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за повторения. Положительные значения снижают дословные повторы.</p>
+              </div>
+            </div>
+
+            <hr class="settings-sep">
+            <h5 class="settings-subsection-title">Общий системный промпт</h5>
+            <div class="mb-3">
+              <textarea class="form-control form-control-sm search-input" id="behCommonPrompt" rows="3"
+                        placeholder="Общий системный промпт для всех режимов..."></textarea>
+              <p class="settings-desc">
+                Применяется ко всем режимам (Chat, Code, Custom) в дополнение к системному промпту режима.
+                Отправляется как отдельное <code>system</code>-сообщение перед промптом режима.
+              </p>
+            </div>
+
+            <div class="d-inline-flex align-items-center mt-3">
+              <button class="btn btn-primary btn-sm" id="behaviorApplyBtn">Применить</button>
+              <span class="text-success small ms-3" id="behaviorSavedMsg" style="display:none;">✓ Сохранено</span>
+            </div>
+
+            <div class="behavior-warning mt-3">
+              <div class="behavior-warning-title">⚠ Thinking Mode и параметры генерации</div>
+              <p>В режиме Thinking API DeepSeek полностью игнорирует параметры Temperature, Top P, Frequency Penalty и Presence Penalty — они не влияют на результат, независимо от указанных значений.</p>
+              <p>Интенсивность рассуждений в Thinking mode управляется параметром <code>reasoning_effort</code> (high / max) на панели инструментов. Max Tokens по-прежнему ограничивает длину ответа.</p>
+            </div>
+          </div>
+          <div class="settings-section" id="section-archive"><h4>Архив чатов</h4><p class="text-muted">Скоро здесь будет…</p></div>
+          <div class="settings-section" id="section-context">
+            <h4>Контекст</h4>
+            <div class="mb-3">
+              <label class="form-label text-light small">Защищённые пути и расширения (только чтение)</label>
+              <textarea class="form-control form-control-sm search-input" id="contextProtected" rows="5"
+                        placeholder="bin, obj, .git, .vs, *.dll, *.exe, *.pdb"></textarea>
+              <p class="settings-desc">
+                Модель сможет эти папки/файлы <b>читать</b>, но не сможет изменять, удалять или переименовывать.
+                Через запятую или с новой строки. Поддерживается: имя папки (<code>bin</code>), путь
+                (<code>src/secret</code>), расширение (<code>*.dll</code>).
+              </p>
+            </div>
+
+            <h5 class="settings-subsection-title">Сжатие истории чата</h5>
+            <p class="settings-desc">
+              Запускается кликом по индикатору «N%» в шапке (с подтверждением).
+              Удаляет «жирные» записи о вызовах инструментов (<code>tool</code>-результаты
+              и аргументы <code>tool_calls</code>) из истории чата. Тексты ответов модели
+              и сообщений пользователя сохраняются. После сжатия размер запроса к модели
+              уменьшится — это видно по индикатору «N%».
+            </p>
+
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="radio" name="contextCompactMode"
+                     id="contextCompactFull" value="full">
+              <label class="form-check-label text-light" for="contextCompactFull">
+                Полная чистка
+              </label>
+              <p class="settings-desc mb-0">
+                Удаляет все следы инструментов из чата (как при сохранении в файл и обратном импорте).
+                Модель потом не помнит, что именно вызывала раньше.
+              </p>
+            </div>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="radio" name="contextCompactMode"
+                     id="contextCompactTail" value="tail" checked>
+              <label class="form-check-label text-light" for="contextCompactTail">
+                Оставить хвост последних
+                <input type="number" id="contextCompactTailCount"
+                       class="form-control form-control-sm search-input d-inline-block"
+                       min="1" max="1000" step="1" value="25"
+                       style="width: 80px; margin: 0 4px;">
+                вызовов инструментов
+              </label>
+              <p class="settings-desc mb-0">
+                В конце истории сохраняется N свежих вызовов целиком (со всеми аргументами и результатами) —
+                модель видит, что она недавно делала. Всё, что раньше — чистится.
+                По умолчанию: 25.
+              </p>
+            </div>
+
+            <div class="d-inline-flex align-items-center mt-3">
+              <button class="btn btn-primary btn-sm" id="contextSaveBtn">Применить</button>
+              <span class="text-success small ms-3" id="contextSavedMsg" style="display:none;">✓ Сохранено</span>
+            </div>
+          </div>
+          <div class="settings-section" id="section-limits">
+            <h4>Лимиты</h4>
+
+            <!-- ===== Запрос к модели ===== -->
+            <h5 class="settings-subsection-title">Запрос к модели</h5>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. размер запроса (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="max_request_chars" min="1000" step="1000" placeholder="1000000">
+              <p class="settings-desc">
+                Сумма длин всех сообщений + системных подсказок + аргументов вызовов инструментов.
+                Индикатор «N%» в шапке — относительно этого числа.
+                Рекомендуется 200 000 – 2 000 000 (для DeepSeek 1 токен ≈ 3–4 символа).
+                По умолчанию: 1 000 000.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Обрезка результата инструмента в истории (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="history_tool_result_limit" min="100" step="100" placeholder="1200">
+              <p class="settings-desc">
+                Результаты вызовов инструментов (read_file, list_dir и т.п.) хранятся в БД целиком,
+                но при отправке модели обрезаются до этого значения. Сокращает контекст без потери самих фактов вызовов.
+                Рекомендуется 500 – 5000. По умолчанию: 1200.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Обрезка крупных аргументов tool_calls в истории (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="history_bulk_arg_limit" min="50" step="50" placeholder="200">
+              <p class="settings-desc">
+                Поля <code>content</code> у <code>write_file</code> и <code>old_string</code>/<code>new_string</code>
+                у <code>edit_file</code> могут содержать целые файлы. При повторных запросах они режутся до этого значения
+                с пометкой, что модель может перечитать файл через <code>read_file</code>.
+                Рекомендуется 100 – 1000. По умолчанию: 200.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. раундов tool-loop за один ход</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="max_rounds" min="5" max="200" step="1" placeholder="80">
+              <p class="settings-desc">
+                Сколько раз подряд модель может вызывать инструменты в рамках одного ответа.
+                Защита от бесконечных циклов. Допустимо 5 – 200. По умолчанию: 80.
+              </p>
+            </div>
+
+            <!-- ===== Файловые инструменты ===== -->
+            <h5 class="settings-subsection-title">Файловые инструменты</h5>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. вывод файлового инструмента (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="file_max_output_chars" min="5000" step="1000" placeholder="100000">
+              <p class="settings-desc">
+                Общая верхняя планка на ответ файлового инструмента
+                (<code>list_dir</code> / <code>read_file</code> / <code>write_file</code> / <code>edit_file</code> /
+                <code>delete_file</code> / <code>rename</code> / <code>search_text</code> / <code>find_files</code>) —
+                обрезка с пометкой «вывод обрезан».
+                Допустимо 5 000 – 200 000. По умолчанию: 100 000.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. размер файла для <code>read_file</code> (КБ)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="file_max_read_bytes" data-scale="1024" min="1" step="64" placeholder="256">
+              <p class="settings-desc">
+                Файлы крупнее модель прочитать не сможет. Рекомендуется 64 – 4096 КБ. По умолчанию: 256 КБ.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. размер файла для <code>edit_file</code> (КБ)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="file_max_edit_bytes" data-scale="1024" min="1" step="64" placeholder="1024">
+              <p class="settings-desc">
+                Точечное редактирование (edit_file) — на файлах крупнее модель должна использовать write_file.
+                Рекомендуется 256 – 8192 КБ. По умолчанию: 1024 КБ.
+              </p>
+            </div>
+
+            <!-- ===== Поиск по проекту ===== -->
+            <h5 class="settings-subsection-title">Поиск по проекту</h5>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Не сканировать в <code>search_text</code> файлы крупнее (КБ)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="search_max_file_bytes" data-scale="1024" min="1" step="64" placeholder="1024">
+              <p class="settings-desc">
+                Большие файлы пропускаются при <code>search_text</code> — иначе поиск встаёт.
+                Рекомендуется 256 – 8192 КБ. По умолчанию: 1024 КБ.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. совпадений <code>search_text</code></label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="search_max_matches" min="1" step="10" placeholder="200">
+              <p class="settings-desc">
+                Сколько строк-совпадений возвращать. Рекомендуется 50 – 1000. По умолчанию: 200.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. файлов в <code>find_files</code></label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="find_max_results" min="1" step="10" placeholder="200">
+              <p class="settings-desc">
+                Сколько имён файлов возвращать. Рекомендуется 50 – 1000. По умолчанию: 200.
+              </p>
+            </div>
+
+            <!-- ===== Веб (fetch_url + Tavily) ===== -->
+            <h5 class="settings-subsection-title">Веб (fetch_url + Tavily)</h5>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. размер загрузки <code>fetch_url</code> (КБ)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="web_max_bytes" data-scale="1024" min="1" step="64" placeholder="3072">
+              <p class="settings-desc">
+                Сколько байт скачиваем с веб-страницы (потом текст). Защита от 50-мегабайтных HTML-«монстров».
+                Рекомендуется 512 – 10 240 КБ. По умолчанию: 3072 КБ (3 МБ).
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. вывод <code>fetch_url</code> (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="web_max_output_chars" min="5000" step="1000" placeholder="100000">
+              <p class="settings-desc">
+                Уже извлечённый из HTML текст <code>fetch_url</code> обрезается до этого значения.
+                Допустимо 5 000 – 200 000. По умолчанию: 100 000.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. вывод <code>web_search</code> Tavily (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="tavily_max_output_chars" min="5000" step="1000" placeholder="100000">
+              <p class="settings-desc">
+                Полный ответ <code>web_search</code> Tavily (ответ + источники) обрезается до этого значения.
+                Допустимо 5 000 – 200 000. По умолчанию: 100 000.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small"><code>web_search</code> Tavily: символов на один результат</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="tavily_per_result_chars" min="100" step="50" placeholder="600">
+              <p class="settings-desc">
+                Сниппет каждого источника в ответе <code>web_search</code> обрезается до этого значения.
+                Рекомендуется 300 – 2000. По умолчанию: 600.
+              </p>
+            </div>
+
+            <!-- ===== Прикреплённые файлы ===== -->
+            <h5 class="settings-subsection-title">Прикреплённые файлы</h5>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. размер <code>read_context</code> (КБ)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="context_max_read_bytes" data-scale="1024" min="1" step="64" placeholder="512">
+              <p class="settings-desc">
+                Прикреплённый к чату файл крупнее модель не прочитает. Рекомендуется 128 – 4096 КБ. По умолчанию: 512 КБ.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. вывод <code>list_context</code>/<code>read_context</code> (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="context_max_output_chars" min="5000" step="1000" placeholder="100000">
+              <p class="settings-desc">
+                Содержимое <code>read_context</code> и листинг <code>list_context</code> обрезаются до этого значения.
+                Допустимо 5 000 – 200 000. По умолчанию: 100 000.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. размер прикрепляемого файла (КБ)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="attachment_max_bytes" data-scale="1024" min="1" step="64" placeholder="1024">
+              <p class="settings-desc">
+                Лимит при drag-and-drop файла в поле ввода. Рекомендуется 128 – 10 240 КБ. По умолчанию: 1024 КБ (1 МБ).
+              </p>
+            </div>
+
+            <div class="d-inline-flex align-items-center mt-1 flex-wrap gap-2">
+              <button class="btn btn-primary btn-sm" id="limitsSaveBtn">Применить</button>
+              <button class="btn btn-outline-secondary btn-sm" id="limitsResetBtn"
+                      data-reset-group="limits"
+                      title="Стереть все значения этой секции и вернуть дефолты из кода">
+                Сбросить к значениям по умолчанию
+              </button>
+              <span class="text-success small ms-3" id="limitsSavedMsg" style="display:none;">✓ Сохранено</span>
+              <span class="text-info small ms-3" id="limitsResetMsg" style="display:none;">↻ Сброшено</span>
+            </div>
+          </div>
+
+          <div class="settings-section" id="section-timeouts">
+            <h4>Таймауты</h4>
+
+            <div class="mb-3">
+              <label class="form-label text-light small"><code>fetch_url</code> (секунд)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="web_timeout_seconds" min="1" max="3600" step="1" placeholder="20">
+              <p class="settings-desc">
+                Сколько ждать ответ при чтении веб-страницы. Рекомендуется 10 – 60 сек. По умолчанию: 20 сек.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Tavily <code>web_search</code> (секунд)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="tavily_timeout_seconds" min="1" max="3600" step="1" placeholder="30">
+              <p class="settings-desc">
+                Сколько ждать ответ от api.tavily.com. Рекомендуется 15 – 60 сек. По умолчанию: 30 сек.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Интервал проверки соединения (мс)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="health_ping_interval_ms" min="1000" max="600000" step="1000" placeholder="10000">
+              <p class="settings-desc">
+                Как часто фронт пингует <code>/api/health</code> (зелёная/красная точка справа в шапке).
+                Рекомендуется 5 000 – 60 000 мс. По умолчанию: 10 000 мс (10 сек).
+                Изменение применяется после перезагрузки страницы.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Таймаут одного пинга (мс)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="health_ping_timeout_ms" min="500" max="60000" step="500" placeholder="4000">
+              <p class="settings-desc">
+                Сколько ждать ответа от <code>/api/health</code> прежде чем считать сервер «offline».
+                Рекомендуется 1 000 – 10 000 мс. По умолчанию: 4 000 мс (4 сек).
+              </p>
+            </div>
+
+            <div class="d-inline-flex align-items-center mt-1 flex-wrap gap-2">
+              <button class="btn btn-primary btn-sm" id="timeoutsSaveBtn">Применить</button>
+              <button class="btn btn-outline-secondary btn-sm" id="timeoutsResetBtn"
+                      data-reset-group="timeouts"
+                      title="Стереть все значения этой секции и вернуть дефолты из кода">
+                Сбросить к значениям по умолчанию
+              </button>
+              <span class="text-success small ms-3" id="timeoutsSavedMsg" style="display:none;">✓ Сохранено</span>
+              <span class="text-info small ms-3" id="timeoutsResetMsg" style="display:none;">↻ Сброшено</span>
+            </div>
+          </div>
+          <div class="settings-section" id="section-tesseract">
+            <h4>Tesseract OCR</h4>
+            <p class="settings-desc">
+              Языки распознавания текста с картинок (drag &amp; drop изображения в зону ввода
+              чата запускает OCR через Tesseract.js — wasm в браузере, без сервера). Минимум — один язык,
+              комбинируются как <code>lang1+lang2+…</code>. При первом распознавании с новым языком браузер
+              скачает соответствующий <code>.traineddata</code> файл (5–15 МБ) с tessdata-CDN и закэширует.
+            </p>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Активные языки</label>
+              <div id="ocrLangsChips" class="ocr-langs-chips">
+                <!-- чипы рендерит JS -->
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Добавить язык</label>
+              <div class="d-flex gap-2 align-items-center">
+                <select id="ocrLangsSelect" class="form-control form-control-sm search-input" style="max-width: 280px;">
+                  <option value="">— выберите —</option>
+                </select>
+                <button class="btn btn-primary btn-sm" id="ocrLangAddBtn" type="button">Добавить</button>
+              </div>
+              <p class="settings-desc">
+                Если нужного языка нет в списке — впиши <a href="https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html" target="_blank">tesseract-код</a>
+                (например, <code>vie</code> или <code>chi_sim</code>) в поле и нажми «Добавить».
+                Допустимо: 2–12 латинских букв и подчёркивание.
+              </p>
+            </div>
+
+            <div class="d-inline-flex align-items-center mt-1 flex-wrap gap-2">
+              <span class="text-success small" id="ocrLangsSavedMsg" style="display:none;">✓ Сохранено</span>
+              <span class="text-danger small" id="ocrLangsErrorMsg" style="display:none;"></span>
+            </div>
+          </div>
+          <div class="settings-section" id="section-powershell">
+            <h4>PowerShell</h4>
+            <div class="form-check mt-2 mb-2">
+              <input class="form-check-input" type="checkbox" id="powershellEnabled">
+              <label class="form-check-label text-light" for="powershellEnabled">
+                Разрешить модели выполнять PowerShell-команды
+              </label>
+            </div>
+            <p class="settings-desc">
+              Команды запускаются в папке проекта и <b>каждая требует твоего подтверждения</b>.
+              ⚠ Это даёт модели доступ к терминалу: операции не ограничены папкой и не откатываются
+              (страховка — git). Включай осознанно.
+            </p>
+
+            <h5 class="settings-subsection-title">Лимиты PowerShell</h5>
+
+            <div class="mb-3">
+              <label class="form-label text-light small">Макс. вывод <code>run_powershell</code> (символов)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="powershell_max_output_chars" min="5000" step="1000" placeholder="100000">
+              <p class="settings-desc">
+                Stdout + stderr команды обрезаются до этого значения. Допустимо 5 000 – 200 000. По умолчанию: 100 000.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Таймаут выполнения <code>run_powershell</code> (секунд)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="powershell_timeout_seconds" min="1" max="3600" step="10" placeholder="120">
+              <p class="settings-desc">
+                Если команда не завершилась за это время — процесс убивается.
+                Рекомендуется 30 – 600 сек. По умолчанию: 120 сек.
+              </p>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Таймаут ожидания подтверждения <code>run_powershell</code> (секунд)</label>
+              <input type="number" class="form-control form-control-sm search-input limits-input"
+                     data-key="powershell_confirm_timeout_seconds" min="1" max="3600" step="10" placeholder="300">
+              <p class="settings-desc">
+                Сколько модель ждёт, пока ты нажмёшь «Выполнить»/«Отклонить» в плашке.
+                По истечении считается отклонённой. Рекомендуется 60 – 900 сек. По умолчанию: 300 сек.
+              </p>
+            </div>
+
+            <div class="d-inline-flex align-items-center mt-1 flex-wrap gap-2">
+              <button class="btn btn-primary btn-sm" id="powershellSaveBtn">Применить</button>
+              <button class="btn btn-outline-secondary btn-sm" id="powershellResetBtn"
+                      data-reset-group="powershell"
+                      title="Стереть только PS-лимиты (тумблер не трогается) и вернуть дефолты из кода">
+                Сбросить лимиты к значениям по умолчанию
+              </button>
+              <span class="text-success small ms-3" id="powershellSavedMsg" style="display:none;">✓ Сохранено</span>
+              <span class="text-info small ms-3" id="powershellResetMsg" style="display:none;">↻ Сброшено</span>
+            </div>
+          </div>
+          <div class="settings-section" id="section-import">
+            <h4>Импорт</h4>
+            <p class="settings-desc">Импорт чата из файла <code>.md</code> или <code>.json</code> (формат экспорта DeepSeek Chat).</p>
+
+            <div class="import-dropzone" id="importDropzone">
+              <i class="bi bi-cloud-arrow-up"></i>
+              <div class="import-dropzone-text">Перетащите файл сюда</div>
+              <div class="import-dropzone-or">или</div>
+              <button class="btn btn-primary btn-sm" id="importBrowseBtn">Выбрать файл</button>
+              <input type="file" id="importFileInput" accept=".md,.json,text/markdown,application/json" hidden>
+            </div>
+
+            <div class="import-result mt-3" id="importResult"></div>
+          </div>
+          <div class="settings-section" id="section-balance">
+            <h4>Баланс</h4>
+
+            <div class="balance-card mt-2">
+              <div class="balance-current" id="balanceCurrent">—</div>
+              <div class="balance-meta" id="balanceMeta"></div>
+            </div>
+
+            <div class="mb-3 mt-3">
+              <button class="btn btn-primary btn-sm" id="balanceRefreshBtn">
+                <i class="bi bi-arrow-clockwise me-1"></i>Обновить
+              </button>
+            </div>
+
+            <table class="balance-table">
+              <colgroup>
+                <col style="width: 130px;">
+                <col style="width: 110px;">
+                <col style="width: 140px;">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Время</th>
+                  <th>Баланс</th>
+                </tr>
+              </thead>
+              <tbody id="balanceHistoryBody">
+                <tr><td colspan="3" class="balance-empty">История пуста</td></tr>
+              </tbody>
+            </table>
+
+            <div class="mt-3">
+              <button class="btn btn-outline-danger btn-sm" id="balanceClearBtn">
+                <i class="bi bi-trash me-1"></i>Очистить таблицу
+              </button>
+            </div>
+          </div>
+          <div class="settings-section" id="section-about">
+            <h4>О программе</h4>
+
+            <h5 class="settings-subsection-title">Расположение данных</h5>
+            <p class="settings-desc">
+              Папка, в которой приложение хранит базу данных чатов, логи, прикреплённые файлы
+              и локальный конфиг. Режим выбирается автоматически при старте: если рядом с exe
+              лежит папка <code>data/</code> — используется portable-режим, иначе — стандартный
+              путь пользовательских данных.
+            </p>
+
+            <div class="mb-2">
+              <label class="form-label text-light small">Режим</label>
+              <div class="form-control form-control-sm search-input" id="aboutMode" style="user-select:text;">—</div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-light small">Путь</label>
+              <div class="form-control form-control-sm search-input" id="aboutPath" style="user-select:text; word-break:break-all;">—</div>
+            </div>
+
+            <div class="d-inline-flex align-items-center gap-2 mt-1">
+              <button class="btn btn-primary btn-sm" id="aboutOpenRootBtn">
+                <i class="bi bi-folder2-open"></i> Открыть папку
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" id="aboutOpenLogsBtn">Логи</button>
+              <button class="btn btn-outline-secondary btn-sm" id="aboutOpenDbBtn">База данных</button>
+              <span class="text-danger small ms-2" id="aboutOpenErr" style="display:none;"></span>
+            </div>
+
+            <hr class="settings-sep">
+            <h5 class="settings-subsection-title">Горячие клавиши</h5>
+            <p class="settings-desc">
+              <kbd>Ctrl</kbd> + <kbd>D</kbd> — развернуть / свернуть полноэкранный режим.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Индикатор «модель отвечает» — три мигающие точки прямо над полем ввода.
+           Управляется из chat.js: показывается в enterStreamingUI, прячется в leaveStreamingUI.
+           Стоит здесь, чтобы оставаться в зоне внимания: чат может быть прокручен, но индикатор всегда виден. -->
+      <div class="chat-thinking-bar" id="chatThinkingBar" style="display: none;" aria-live="polite">
+        <span class="thinking-dots" aria-hidden="true">
+          <span class="thinking-dot"></span>
+          <span class="thinking-dot"></span>
+          <span class="thinking-dot"></span>
+        </span>
+        <span class="thinking-label">Модель отвечает…</span>
+      </div>
+
+      <!-- Нижняя зона ввода: прикреплённые файлы + панель ввода (drop-цель) -->
+      <div class="chat-input-zone" id="chatInputZone">
+        <div class="chat-attachments" id="chatAttachments" style="display: none;"></div>
+        <div class="bottom-input-bar" id="chatBottomBar">
+          <textarea id="chatTextarea" rows="1" class="form-control form-control-sm search-input chat-textarea" placeholder="Введите запрос..."></textarea>
+          <button id="chatSendBtn" class="btn-send" title="Отправить">
+            <i class="bi bi-arrow-up"></i>
+          </button>
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle (с Popper) -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Markdown: парсер + санитайзер (обязателен, т.к. рендерим HTML от модели) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+  <!-- Tesseract.js — OCR прямо в браузере (wasm). Используется при drag-drop картинки в зону ввода.
+       При первом распознавании браузер докачает wasm-движок (~5MB) и traineddata по нужным языкам
+       (rus ~5MB, eng ~10MB), дальше — из кэша. -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <!-- Наш JS -->
+  <script src="ripple.js"></script>
+  <script src="chat.js"></script>
+  <!-- Поворот треугольника в дропдаунах и Thinking -->
+  <script>
+    // ===== Переключатель темы (sun/moon в правом углу шапки) =====
+    (function() {
+      var btn = document.getElementById('themeToggleBtn');
+      if (!btn) return;
+      btn.addEventListener('click', function() {
+        var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        var nextTheme;
+        if (isLight) {
+          document.documentElement.removeAttribute('data-theme');
+          nextTheme = 'dark';
+          try { localStorage.setItem('theme', 'dark'); } catch (e) {}
+        } else {
+          document.documentElement.setAttribute('data-theme', 'light');
+          nextTheme = 'light';
+          try { localStorage.setItem('theme', 'light'); } catch (e) {}
+        }
+        // Сообщаем WPF-host'у (DeepSeekChat.Desktop) о смене темы — он перекрасит шапку.
+        // В обычном браузере window.chrome.webview отсутствует — try/catch это глушит.
+        try {
+          if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage({ type: 'theme', value: nextTheme });
+          }
+        } catch (e) {}
+      });
+    })();
+
+    // Поворот треугольника и обновление заголовка при выборе пункта
+    document.querySelectorAll('.dropdown').forEach(function(dropdown) {
+      var icon = dropdown.querySelector('.dropdown-arrow');
+      var label = dropdown.querySelector('.dropdown-label');
+      var button = dropdown.querySelector('.dropdown-btn');
+
+      dropdown.addEventListener('show.bs.dropdown', function() {
+        if (icon) icon.style.transform = 'rotate(180deg)';
+      });
+      dropdown.addEventListener('hide.bs.dropdown', function() {
+        if (icon) icon.style.transform = 'rotate(0deg)';
+      });
+
+      // Клик по пункту меню → меняем заголовок кнопки
+      dropdown.querySelectorAll('.dropdown-item').forEach(function(item) {
+        item.addEventListener('click', function(e) {
+          e.preventDefault();
+          if (label) label.textContent = this.textContent;
+          // Убираем active у всех, ставим на выбранный
+          dropdown.querySelectorAll('.dropdown-item').forEach(function(el) {
+            el.classList.remove('active');
+          });
+          this.classList.add('active');
+        });
+      });
+    });
+
+    // ===== Thinking чекбокс → управляет радиокнопками high/max =====
+    (function() {
+      var thinkingCheck = document.getElementById('thinkingCheck');
+      var radioHigh = document.getElementById('radioHigh');
+      var radioMax = document.getElementById('radioMax');
+
+      function updateRadios() {
+        var disabled = !thinkingCheck.checked;
+        radioHigh.disabled = disabled;
+        radioMax.disabled = disabled;
+      }
+
+      // При загрузке: чекбокс не отмечен → радиокнопки неактивны
+      updateRadios();
+
+      // При изменении чекбокса
+      thinkingCheck.addEventListener('change', updateRadios);
+    })();
+
+    // ===== Авторасширение textarea в нижней панели =====
+    (function() {
+      var textarea = document.getElementById('chatTextarea');
+      if (!textarea) return;
+
+      function autoResize() {
+        textarea.style.height = 'auto';
+        var newHeight = Math.min(textarea.scrollHeight, 240);
+        textarea.style.height = newHeight + 'px';
+        // Скроллбар только когда текст превысил max-height
+        textarea.style.overflowY = textarea.scrollHeight > 240 ? 'auto' : 'hidden';
+      }
+
+      textarea.addEventListener('input', autoResize);
+    })();
+
+    // ===== Переключение чат / настройки =====
+    (function() {
+      var toggleBtn = document.getElementById('settingsToggleBtn');
+      var chatBody = document.getElementById('chatBody');
+      var settingsBody = document.getElementById('settingsBody');
+      var chatInputZone = document.getElementById('chatInputZone');
+      var thinkingBar = document.getElementById('chatThinkingBar');
+
+      if (!toggleBtn || !chatBody || !settingsBody || !chatInputZone) return;
+
+      var settingsVisible = false;
+      var thinkingVisibleBeforeSettings = false;
+
+      toggleBtn.addEventListener('click', function() {
+        settingsVisible = !settingsVisible;
+        if (settingsVisible) {
+          chatBody.style.display = 'none';
+          chatInputZone.style.display = 'none';
+          // Прячем индикатор «модель отвечает», но запомним состояние, чтобы вернуть.
+          if (thinkingBar) {
+            thinkingVisibleBeforeSettings = (thinkingBar.style.display !== 'none');
+            thinkingBar.style.display = 'none';
+          }
+          settingsBody.style.display = '';
+          loadSettings();
+          if (window.TavilyModule) window.TavilyModule.load();
+        } else {
+          chatBody.style.display = '';
+          chatInputZone.style.display = '';
+          settingsBody.style.display = 'none';
+          if (thinkingBar && thinkingVisibleBeforeSettings) {
+            thinkingBar.style.display = '';
+          }
+        }
+      });
+    })();
+
+    // ===== Навигация по секциям настроек =====
+    (function() {
+      var nav = document.getElementById('settingsNav');
+      if (!nav) return;
+
+      nav.addEventListener('click', function(e) {
+        var item = e.target.closest('.settings-nav-item');
+        if (!item) return;
+
+        // Меняем активный пункт меню
+        nav.querySelectorAll('.settings-nav-item').forEach(function(el) { el.classList.remove('active'); });
+        item.classList.add('active');
+
+        // Показываем нужную секцию
+        var sectionName = item.getAttribute('data-section');
+        var sectionId = 'section-' + sectionName;
+        document.querySelectorAll('.settings-section').forEach(function(el) { el.classList.remove('active'); });
+        var section = document.getElementById(sectionId);
+        if (section) section.classList.add('active');
+
+        // Хук: при заходе в "Баланс" — подгружаем последний баланс и историю
+        if (sectionName === 'balance' && window.BalanceModule) {
+          window.BalanceModule.load();
+        }
+        // Хук: при заходе в "Контекст" — подгружаем защищённые пути
+        if (sectionName === 'context' && window.ContextModule) {
+          window.ContextModule.load();
+        }
+        // Хук: при заходе в "PowerShell" — подгружаем состояние тумблера
+        if (sectionName === 'powershell' && window.PowerShellModule) {
+          window.PowerShellModule.load();
+        }
+        // Хук: при заходе в "Лимиты" — подгружаем макс. размер запроса
+        if (sectionName === 'limits' && window.LimitsModule) {
+          window.LimitsModule.load();
+        }
+        // Хук: при заходе в "Таймауты" — те же значения, что и Лимиты
+        if (sectionName === 'timeouts' && window.TimeoutsModule) {
+          window.TimeoutsModule.load();
+        }
+        // Хук: при заходе в "Tesseract OCR" — подтягиваем актуальный список языков из БД
+        if (sectionName === 'tesseract' && window.TesseractOcrModule) {
+          window.TesseractOcrModule.load();
+        }
+        // Хук: при заходе в "О программе" — подтягиваем путь к пользовательским данным
+        if (sectionName === 'about' && window.AboutModule) {
+          window.AboutModule.load();
+        }
+      });
+    })();
+
+    // ===== Загрузка и сохранение настроек =====
+    (function() {
+      var applyBtn = document.getElementById('settingsApplyBtn');
+      var savedMsg = document.getElementById('settingsSavedMsg');
+      if (!applyBtn) return;
+
+      // Загрузить настройки с сервера
+      window.loadSettings = async function() {
+        try {
+          var resp = await fetch('/api/settings');
+          if (!resp.ok) return;
+          var data = await resp.json();
+
+          var baseUrlEl = document.getElementById('setBaseUrl');
+          var apiKeyEl = document.getElementById('setApiKey');
+          var modelsEl = document.getElementById('setModels');
+
+          if (baseUrlEl && data.deepSeek.baseUrl) baseUrlEl.value = data.deepSeek.baseUrl;
+          if (apiKeyEl && data.deepSeek.apiKey) apiKeyEl.value = data.deepSeek.apiKey;
+          if (modelsEl && data.deepSeek.models) modelsEl.value = data.deepSeek.models;
+
+          // Поведение
+          if (data.behavior) {
+            function fillMode(mode, prefix) {
+              var prompt = document.getElementById('beh' + prefix + 'Prompt');
+              var temperature = document.getElementById('beh' + prefix + 'Temperature');
+              var topP = document.getElementById('beh' + prefix + 'TopP');
+              var maxTokens = document.getElementById('beh' + prefix + 'MaxTokens');
+              var presencePenalty = document.getElementById('beh' + prefix + 'PresencePenalty');
+              var frequencyPenalty = document.getElementById('beh' + prefix + 'FrequencyPenalty');
+
+              if (prompt && mode.systemPrompt) prompt.value = mode.systemPrompt;
+              if (temperature && mode.temperature) { temperature.value = mode.temperature; var tv = document.getElementById('beh' + prefix + 'TemperatureVal'); if (tv) tv.textContent = parseFloat(mode.temperature).toFixed(1); }
+              if (topP && mode.topP) { topP.value = mode.topP; var pv = document.getElementById('beh' + prefix + 'TopPVal'); if (pv) pv.textContent = parseFloat(mode.topP).toFixed(1); }
+              if (maxTokens && mode.maxTokens) maxTokens.value = mode.maxTokens;
+              if (presencePenalty && mode.presencePenalty) { presencePenalty.value = mode.presencePenalty; var ppv = document.getElementById('beh' + prefix + 'PresencePenaltyVal'); if (ppv) ppv.textContent = parseFloat(mode.presencePenalty).toFixed(1); }
+              if (frequencyPenalty && mode.frequencyPenalty) { frequencyPenalty.value = mode.frequencyPenalty; var fpv = document.getElementById('beh' + prefix + 'FrequencyPenaltyVal'); if (fpv) fpv.textContent = parseFloat(mode.frequencyPenalty).toFixed(1); }
+            }
+
+            if (data.behavior.chat) fillMode(data.behavior.chat, 'Chat');
+            if (data.behavior.code) fillMode(data.behavior.code, 'Code');
+            if (data.behavior.custom) fillMode(data.behavior.custom, 'Custom');
+
+            var commonEl = document.getElementById('behCommonPrompt');
+            if (commonEl && data.behavior.common && typeof data.behavior.common.systemPrompt === 'string') {
+              commonEl.value = data.behavior.common.systemPrompt;
+            }
+          }
+        } catch (e) {
+          console.error('Ошибка загрузки настроек:', e);
+        }
+      };
+
+      // Сохранить настройки подключения
+      applyBtn.addEventListener('click', async function() {
+        var baseUrl = document.getElementById('setBaseUrl').value.trim();
+        var apiKey = document.getElementById('setApiKey').value.trim();
+        var models = document.getElementById('setModels').value.trim();
+
+        try {
+          var resp = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              baseUrl: baseUrl,
+              apiKey: apiKey,
+              models: models
+            })
+          });
+
+          if (resp.ok) {
+            savedMsg.style.display = '';
+            setTimeout(function() { savedMsg.style.display = 'none'; }, 2000);
+          } else {
+            var err = await resp.json();
+            alert('Ошибка: ' + (err.error || 'Неизвестная ошибка'));
+          }
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+        }
+      });
+    })();
+
+    // ===== Табы поведения =====
+    (function() {
+      var tabs = document.querySelectorAll('.behavior-tab');
+      var panels = document.querySelectorAll('.behavior-panel');
+
+      tabs.forEach(function(tab) {
+        tab.addEventListener('click', function() {
+          var target = this.getAttribute('data-behavior');
+          tabs.forEach(function(t) { t.classList.remove('active'); });
+          this.classList.add('active');
+          panels.forEach(function(p) { p.classList.remove('active'); });
+          var panel = document.getElementById('behavior-' + target);
+          if (panel) panel.classList.add('active');
+        });
+      });
+
+      // ===== Синхронизация всех слайдеров с их span-значениями =====
+      document.querySelectorAll('.behavior-panel input[type="range"]').forEach(function(slider) {
+        var valSpan = document.getElementById(slider.id + 'Val');
+        if (!valSpan) return;
+        slider.addEventListener('input', function() {
+          valSpan.textContent = parseFloat(this.value).toFixed(1);
+        });
+      });
+
+      // Сохранение поведения
+      var behaviorBtn = document.getElementById('behaviorApplyBtn');
+      var behaviorMsg = document.getElementById('behaviorSavedMsg');
+      if (!behaviorBtn) return;
+
+      behaviorBtn.addEventListener('click', async function() {
+        // Определяем активный таб
+        var activeTab = document.querySelector('.behavior-tab.active');
+        var mode = activeTab ? activeTab.getAttribute('data-behavior') : 'chat';
+        // capitalise: chat → Chat, code → Code, custom → Custom
+        var prefix = mode.charAt(0).toUpperCase() + mode.slice(1);
+
+        var prompt = document.getElementById('beh' + prefix + 'Prompt').value.trim();
+        var temperature = document.getElementById('beh' + prefix + 'Temperature').value.trim();
+        var topP = document.getElementById('beh' + prefix + 'TopP').value.trim();
+        var maxTokens = document.getElementById('beh' + prefix + 'MaxTokens').value.trim();
+        var presencePenalty = document.getElementById('beh' + prefix + 'PresencePenalty').value.trim();
+        var frequencyPenalty = document.getElementById('beh' + prefix + 'FrequencyPenalty').value.trim();
+
+        // Формируем тело с префиксом режима
+        var body = {};
+        body[prefix + 'SystemPrompt'] = prompt;
+        body[prefix + 'Temperature'] = temperature;
+        body[prefix + 'TopP'] = topP;
+        body[prefix + 'MaxTokens'] = maxTokens;
+        body[prefix + 'PresencePenalty'] = presencePenalty;
+        body[prefix + 'FrequencyPenalty'] = frequencyPenalty;
+
+        var commonEl = document.getElementById('behCommonPrompt');
+        if (commonEl) body.commonSystemPrompt = commonEl.value;
+
+        try {
+          var resp = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+
+          if (resp.ok) {
+            behaviorMsg.style.display = '';
+            setTimeout(function() { behaviorMsg.style.display = 'none'; }, 2000);
+          } else {
+            var err = await resp.json();
+            alert('Ошибка: ' + (err.error || 'Неизвестная ошибка'));
+          }
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+        }
+      });
+    })();
+
+    // ===== Импорт чата из файла =====
+    (function() {
+      var dropzone = document.getElementById('importDropzone');
+      var browseBtn = document.getElementById('importBrowseBtn');
+      var fileInput = document.getElementById('importFileInput');
+      var resultEl = document.getElementById('importResult');
+      if (!dropzone || !browseBtn || !fileInput) return;
+
+      browseBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', function() {
+        if (fileInput.files && fileInput.files[0]) {
+          handleFile(fileInput.files[0]);
+        }
+        // сбрасываем, чтобы повторный выбор того же файла снова сработал
+        fileInput.value = '';
+      });
+
+      // Drag-and-drop
+      ['dragenter', 'dragover'].forEach(function(evName) {
+        dropzone.addEventListener(evName, function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.add('dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function(evName) {
+        dropzone.addEventListener(evName, function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.remove('dragover');
+        });
+      });
+      dropzone.addEventListener('drop', function(e) {
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files[0]) handleFile(files[0]);
+      });
+
+      // Чтобы случайный промах по dropzone не открыл файл в браузере
+      ['dragover', 'drop'].forEach(function(evName) {
+        document.addEventListener(evName, function(e) {
+          if (!dropzone.contains(e.target)) e.preventDefault();
+        });
+      });
+
+      async function handleFile(file) {
+        showResult('Импорт…', 'muted');
+        try {
+          var form = new FormData();
+          form.append('file', file);
+          var resp = await fetch('/api/chats/import', {
+            method: 'POST',
+            body: form
+          });
+          var data = await resp.json().catch(function() { return {}; });
+          if (!resp.ok) {
+            showResult('Ошибка: ' + (data.error || 'не удалось импортировать'), 'danger');
+            return;
+          }
+          showResult('✓ Импортирован чат «' + (data.title || 'без названия') + '» — сообщений: ' + (data.messageCount || 0), 'success');
+          // Обновляем список чатов в левой панели и сразу открываем импортированный
+          if (window.ChatApp) {
+            await window.ChatApp.refreshList();
+            if (data.id) window.ChatApp.openChat(data.id);
+          }
+        } catch (e) {
+          showResult('Ошибка сети: ' + e.message, 'danger');
+        }
+      }
+
+      function showResult(text, kind) {
+        var color = kind === 'success' ? 'text-success'
+                  : kind === 'danger' ? 'text-danger'
+                  : 'text-muted';
+        resultEl.innerHTML = '<span class="' + color + '">' + text + '</span>';
+      }
+    })();
+
+    // ===== Баланс =====
+    (function() {
+      var currentEl = document.getElementById('balanceCurrent');
+      var metaEl    = document.getElementById('balanceMeta');
+      var refreshBtn = document.getElementById('balanceRefreshBtn');
+      var clearBtn   = document.getElementById('balanceClearBtn');
+      var historyBody = document.getElementById('balanceHistoryBody');
+      if (!currentEl || !refreshBtn || !historyBody) return;
+
+      var CURRENCY_SYMBOLS = {
+        USD: '$', EUR: '€', GBP: '£', CNY: '¥', JPY: '¥', RUB: '₽'
+      };
+
+      function formatBalance(amount, currency) {
+        if (amount == null) return '—';
+        if (currency && CURRENCY_SYMBOLS[currency]) return CURRENCY_SYMBOLS[currency] + amount;
+        if (currency) return amount + ' ' + currency;
+        return String(amount);
+      }
+
+      function formatDateTime(iso) {
+        if (!iso) return { date: '', time: '', combined: '' };
+        try {
+          var d = new Date(iso);
+          var date = d.toLocaleDateString('ru-RU', {
+            day: '2-digit', month: '2-digit', year: 'numeric'
+          });
+          var time = d.toLocaleTimeString('ru-RU', {
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+          });
+          return { date: date, time: time, combined: date + ', ' + time };
+        } catch (e) {
+          return { date: iso, time: '', combined: iso };
+        }
+      }
+
+      function renderCurrent(rec) {
+        if (!rec) {
+          currentEl.textContent = '—';
+          metaEl.textContent = 'Нажмите «Обновить», чтобы запросить баланс';
+          return;
+        }
+        currentEl.textContent = formatBalance(rec.balance, rec.currency);
+        metaEl.textContent = 'Проверено: ' + formatDateTime(rec.checkedAt).combined;
+      }
+
+      function renderHistory(items) {
+        if (!items || items.length === 0) {
+          historyBody.innerHTML = '<tr><td colspan="3" class="balance-empty">История пуста</td></tr>';
+          return;
+        }
+        historyBody.innerHTML = '';
+        items.forEach(function(rec) {
+          var dt = formatDateTime(rec.checkedAt);
+          var tr = document.createElement('tr');
+          var tdDate = document.createElement('td');
+          tdDate.textContent = dt.date;
+          var tdTime = document.createElement('td');
+          tdTime.textContent = dt.time;
+          var tdBal = document.createElement('td');
+          tdBal.textContent = formatBalance(rec.balance, rec.currency);
+          tr.appendChild(tdDate);
+          tr.appendChild(tdTime);
+          tr.appendChild(tdBal);
+          historyBody.appendChild(tr);
+        });
+      }
+
+      async function load() {
+        // Параллельно: последний баланс + история
+        try {
+          var [lastResp, histResp] = await Promise.all([
+            fetch('/api/balance'),
+            fetch('/api/balance/history')
+          ]);
+          var last = lastResp.ok ? await lastResp.json() : null;
+          var hist = histResp.ok ? await histResp.json() : [];
+          renderCurrent(last);
+          renderHistory(hist);
+        } catch (e) {
+          // тихо
+        }
+      }
+
+      refreshBtn.addEventListener('click', async function() {
+        var orig = refreshBtn.innerHTML;
+        refreshBtn.disabled = true;
+        refreshBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Обновление…';
+        try {
+          var resp = await fetch('/api/balance/refresh', { method: 'POST' });
+          var data = await resp.json().catch(function() { return {}; });
+          if (!resp.ok) {
+            alert('Ошибка: ' + (data.error || 'не удалось получить баланс'));
+            return;
+          }
+          renderCurrent(data);
+          // Перезагружаем историю, чтобы новая запись появилась сверху
+          var histResp = await fetch('/api/balance/history');
+          if (histResp.ok) renderHistory(await histResp.json());
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+        } finally {
+          refreshBtn.innerHTML = orig;
+          refreshBtn.disabled = false;
+        }
+      });
+
+      clearBtn.addEventListener('click', async function() {
+        if (!confirm('Очистить всю историю балансов? Это действие нельзя отменить.')) return;
+        try {
+          var resp = await fetch('/api/balance/history', { method: 'DELETE' });
+          if (!resp.ok) {
+            var err = await resp.json().catch(function() { return {}; });
+            alert('Ошибка: ' + (err.error || 'не удалось очистить'));
+            return;
+          }
+          renderHistory([]);
+          renderCurrent(null);
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+        }
+      });
+
+      window.BalanceModule = { load: load };
+    })();
+
+    // ===== Контекст: защищённые пути + настройки сжатия истории =====
+    (function() {
+      var input = document.getElementById('contextProtected');
+      var saveBtn = document.getElementById('contextSaveBtn');
+      var savedMsg = document.getElementById('contextSavedMsg');
+      var modeFull = document.getElementById('contextCompactFull');
+      var modeTail = document.getElementById('contextCompactTail');
+      var tailCountInput = document.getElementById('contextCompactTailCount');
+      if (!input || !saveBtn) return;
+
+      // Поле «N» имеет смысл только при выбранном tail-режиме — подсветим disabled.
+      function syncTailEnabled() {
+        if (!tailCountInput || !modeFull) return;
+        tailCountInput.disabled = !modeTail.checked;
+      }
+      if (modeFull) modeFull.addEventListener('change', syncTailEnabled);
+      if (modeTail) modeTail.addEventListener('change', syncTailEnabled);
+
+      async function load() {
+        try {
+          var resp = await fetch('/api/context');
+          if (!resp.ok) return;
+          var data = await resp.json();
+          input.value = data.protectedPaths || '';
+          var mode = (data.compactMode === 'full') ? 'full' : 'tail';
+          if (modeFull) modeFull.checked = (mode === 'full');
+          if (modeTail) modeTail.checked = (mode === 'tail');
+          if (tailCountInput) {
+            var n = parseInt(data.compactTailCount, 10);
+            tailCountInput.value = (n > 0) ? n : 25;
+          }
+          syncTailEnabled();
+          // Положим в кэш — компакт-флоу прочитает оттуда быстрее, чем повторно дёргать /api/context.
+          window.AppContext = Object.assign(window.AppContext || {}, {
+            compactMode: mode,
+            compactTailCount: tailCountInput ? parseInt(tailCountInput.value, 10) : 25
+          });
+        } catch (e) { /* тихо */ }
+      }
+
+      saveBtn.addEventListener('click', async function() {
+        var body = { protectedPaths: input.value };
+        if (modeFull && modeTail) {
+          body.compactMode = modeFull.checked ? 'full' : 'tail';
+        }
+        if (tailCountInput) {
+          var n = parseInt(tailCountInput.value, 10);
+          // 0/отрицательное/пустое в режиме tail — не сохраняем и подсказываем
+          // переключиться на «Полную чистку». Иначе цепочка `> 0` фильтров
+          // на бэке и в chat.js молча подменит 0 на дефолт 25.
+          if (modeTail && modeTail.checked && (isNaN(n) || n <= 0)) {
+            alert('Хвост должен быть больше 0. Чтобы очистить все вызовы инструментов, выберите режим «Полная чистка».');
+            tailCountInput.focus();
+            return;
+          }
+          if (n > 0 && n <= 1000) body.compactTailCount = n;
+        }
+        try {
+          var resp = await fetch('/api/context', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          if (resp.ok) {
+            // Локальный кэш — чтобы клик по индикатору «N%» сразу видел новый выбор.
+            window.AppContext = Object.assign(window.AppContext || {}, {
+              compactMode: body.compactMode || 'tail',
+              compactTailCount: body.compactTailCount || 25
+            });
+            if (savedMsg) {
+              savedMsg.style.display = '';
+              setTimeout(function() { savedMsg.style.display = 'none'; }, 2000);
+            }
+          } else {
+            alert('Ошибка сохранения настроек контекста');
+          }
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+        }
+      });
+
+      window.ContextModule = { load: load };
+    })();
+
+    // Тихо подтянем настройки контекста на старт — клик по индикатору «N%» в
+    // шапке должен сразу знать текущий выбранный режим сжатия, не дожидаясь
+    // первого захода в Настройки → Контекст.
+    (function() {
+      fetch('/api/context')
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(d) {
+          if (!d) return;
+          window.AppContext = Object.assign(window.AppContext || {}, {
+            compactMode: (d.compactMode === 'full') ? 'full' : 'tail',
+            compactTailCount: parseInt(d.compactTailCount, 10) || 25
+          });
+        })
+        .catch(function() { /* тихо */ });
+    })();
+
+    // ===== Универсальный движок для секций «Лимиты» / «Таймауты» / PowerShell =====
+    // Все поля помечены class="limits-input" и data-key="<ключ>". data-scale (опц.)
+    // — множитель при сохранении (КБ → байт). load() читает /api/limits и
+    // расставляет значения по data-key. save() собирает все поля внутри section
+    // и POST'ит /api/limits.
+    function makeLimitsSection(sectionId, saveBtnId, savedMsgId) {
+      var section = document.getElementById(sectionId);
+      var saveBtn = document.getElementById(saveBtnId);
+      var savedMsg = document.getElementById(savedMsgId);
+      if (!section || !saveBtn) return null;
+
+      async function load() {
+        try {
+          var resp = await fetch('/api/limits');
+          if (!resp.ok) return;
+          var data = await resp.json();
+          // Обновляем глобальный кэш — клиентские лимиты (прикрепления и т.п.) будут актуальны.
+          window.AppLimits = Object.assign(window.AppLimits || {}, data);
+          section.querySelectorAll('.limits-input').forEach(function(el) {
+            var key = el.getAttribute('data-key');
+            if (!key || !(key in data)) return;
+            var raw = data[key];
+            var scale = parseInt(el.getAttribute('data-scale'), 10) || 1;
+            el.value = Math.round(raw / scale);
+          });
+        } catch (e) { /* тихо */ }
+      }
+
+      saveBtn.addEventListener('click', async function() {
+        var body = {};
+        var ok = true;
+        section.querySelectorAll('.limits-input').forEach(function(el) {
+          var key = el.getAttribute('data-key');
+          var v = parseFloat(el.value);
+          if (!key || isNaN(v) || v <= 0) { ok = false; return; }
+          var scale = parseInt(el.getAttribute('data-scale'), 10) || 1;
+          body[key] = Math.round(v * scale);
+        });
+        if (!ok) { alert('Заполните все поля положительными числами.'); return; }
+
+        try {
+          var resp = await fetch('/api/limits', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          if (resp.ok) {
+            // Сразу синхронизируем клиентский кэш — без перезагрузки страницы.
+            window.AppLimits = Object.assign(window.AppLimits || {}, body);
+            if (savedMsg) {
+              savedMsg.style.display = '';
+              setTimeout(function() { savedMsg.style.display = 'none'; }, 2000);
+            }
+            // Лимит запроса изменился — индикатор N% устарел, пересчитываем.
+            if (window.ChatApp && window.ChatApp.refreshSize) window.ChatApp.refreshSize();
+          } else {
+            var err = await resp.json().catch(function() { return {}; });
+            alert('Ошибка: ' + (err.error || 'не удалось сохранить'));
+          }
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+        }
+      });
+
+      return { load: load };
+    }
+
+    window.LimitsModule    = makeLimitsSection('section-limits',    'limitsSaveBtn',    'limitsSavedMsg');
+    window.TimeoutsModule  = makeLimitsSection('section-timeouts',  'timeoutsSaveBtn',  'timeoutsSavedMsg');
+
+    // ===== Кнопки «Сбросить к значениям по умолчанию» =====
+    // Один обработчик на все три секции. Атрибут data-reset-group указывает,
+    // какую группу ключей сбрасывать на сервере. После успешного сброса заново
+    // загружаем соответствующую секцию — поля заполнятся текущими дефолтами.
+    (function() {
+      var resetModules = {
+        limits:     { module: 'LimitsModule',     msgId: 'limitsResetMsg' },
+        timeouts:   { module: 'TimeoutsModule',   msgId: 'timeoutsResetMsg' },
+        powershell: { module: 'PowerShellModule', msgId: 'powershellResetMsg' }
+      };
+
+      document.querySelectorAll('[data-reset-group]').forEach(function(btn) {
+        var group = btn.getAttribute('data-reset-group');
+        btn.addEventListener('click', async function() {
+          var sectionTitle =
+            group === 'limits'     ? 'Лимиты' :
+            group === 'timeouts'   ? 'Таймауты' :
+            group === 'powershell' ? 'PowerShell-лимиты' : group;
+
+          if (!confirm(
+              'Сбросить «' + sectionTitle + '» к значениям по умолчанию?\n\n' +
+              'Все сохранённые значения этой секции будут удалены из БД, ' +
+              'и приложение начнёт использовать дефолты из кода.'))
+            return;
+
+          btn.disabled = true;
+          try {
+            var resp = await fetch('/api/limits/reset?group=' + encodeURIComponent(group),
+                                   { method: 'POST' });
+            if (!resp.ok) {
+              var err = await resp.json().catch(function() { return {}; });
+              alert('Ошибка сброса: ' + (err.error || resp.status));
+              return;
+            }
+            // Сервер прислал актуальные значения — обновим глобальный кэш сразу.
+            var data = await resp.json().catch(function() { return null; });
+            if (data && data.values) {
+              window.AppLimits = Object.assign(window.AppLimits || {}, data.values);
+            }
+            // И перечитаем секцию, чтобы поля обновились.
+            var cfg = resetModules[group];
+            if (cfg && window[cfg.module] && window[cfg.module].load) {
+              await window[cfg.module].load();
+            }
+            // Размер запроса мог измениться (max_request_chars дефолт).
+            if (group === 'limits' && window.ChatApp && window.ChatApp.refreshSize) {
+              window.ChatApp.refreshSize();
+            }
+            var msg = cfg && document.getElementById(cfg.msgId);
+            if (msg) {
+              msg.style.display = '';
+              setTimeout(function() { msg.style.display = 'none'; }, 2000);
+            }
+          } catch (e) {
+            alert('Ошибка сети: ' + e.message);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+    })();
+
+    // ===== PowerShell: тумблер + лимиты в одной секции =====
+    (function() {
+      var check = document.getElementById('powershellEnabled');
+      var saveBtn = document.getElementById('powershellSaveBtn');
+      var savedMsg = document.getElementById('powershellSavedMsg');
+      var section = document.getElementById('section-powershell');
+      if (!check || !saveBtn || !section) return;
+
+      async function load() {
+        try {
+          // Тумблер — из /api/powershell, лимиты — из /api/limits.
+          var [psResp, limResp] = await Promise.all([fetch('/api/powershell'), fetch('/api/limits')]);
+          if (psResp.ok) {
+            var psData = await psResp.json();
+            check.checked = !!psData.enabled;
+          }
+          if (limResp.ok) {
+            var data = await limResp.json();
+            window.AppLimits = Object.assign(window.AppLimits || {}, data);
+            section.querySelectorAll('.limits-input').forEach(function(el) {
+              var key = el.getAttribute('data-key');
+              if (!key || !(key in data)) return;
+              el.value = data[key];
+            });
+          }
+        } catch (e) { /* тихо */ }
+      }
+
+      saveBtn.addEventListener('click', async function() {
+        // Тумблер
+        try {
+          await fetch('/api/powershell', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: check.checked })
+          });
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+          return;
+        }
+        // Лимиты PS
+        var body = {};
+        var ok = true;
+        section.querySelectorAll('.limits-input').forEach(function(el) {
+          var key = el.getAttribute('data-key');
+          var v = parseFloat(el.value);
+          if (!key || isNaN(v) || v <= 0) { ok = false; return; }
+          body[key] = Math.round(v);
+        });
+        if (!ok) { alert('Заполните все поля положительными числами.'); return; }
+        try {
+          var resp = await fetch('/api/limits', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          if (resp.ok) {
+            window.AppLimits = Object.assign(window.AppLimits || {}, body);
+            if (savedMsg) {
+              savedMsg.style.display = '';
+              setTimeout(function() { savedMsg.style.display = 'none'; }, 2000);
+            }
+          } else {
+            var err = await resp.json().catch(function() { return {}; });
+            alert('Ошибка: ' + (err.error || 'не удалось сохранить'));
+          }
+        } catch (e) {
+          alert('Ошибка сети: ' + e.message);
+        }
+      });
+
+      window.PowerShellModule = { load: load };
+    })();
+
+    // ===== Tavily веб-поиск (в секции Подключение) =====
+    (function() {
+      var enabled = document.getElementById('tavilyEnabled');
+      var key = document.getElementById('tavilyKey');
+      var advanced = document.getElementById('tavilyAdvanced');
+      var keyToggle = document.getElementById('tavilyKeyToggle');
+      var keyClear = document.getElementById('tavilyKeyClear');
+      var qEl = document.getElementById('tavilyQueries');
+      var cEl = document.getElementById('tavilyCredits');
+      var resetLink = document.getElementById('tavilyReset');
+      if (!enabled || !key) return;
+
+      // Нижняя галочка (advanced) недоступна без верхней (включить).
+      function syncAdvanced() { advanced.disabled = !enabled.checked; }
+
+      async function save() {
+        try {
+          await fetch('/api/tavily', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: enabled.checked, apiKey: key.value, advanced: advanced.checked })
+          });
+        } catch (e) { /* тихо */ }
+      }
+
+      async function load() {
+        try {
+          var resp = await fetch('/api/tavily');
+          if (!resp.ok) return;
+          var d = await resp.json();
+          enabled.checked = !!d.enabled;
+          key.value = d.apiKey || '';
+          advanced.checked = !!d.advanced;
+          if (qEl) qEl.textContent = d.queries || 0;
+          if (cEl) cEl.textContent = d.credits || 0;
+          syncAdvanced();
+        } catch (e) { /* тихо */ }
+      }
+
+      enabled.addEventListener('change', function() { syncAdvanced(); save(); });
+      advanced.addEventListener('change', save);
+      key.addEventListener('blur', save);
+
+      if (keyToggle) keyToggle.addEventListener('click', function() {
+        var hidden = (key.type === 'password');
+        key.type = hidden ? 'text' : 'password';
+        var i = keyToggle.querySelector('i');
+        if (i) i.className = hidden ? 'bi bi-eye' : 'bi bi-eye-slash';
+      });
+      if (keyClear) keyClear.addEventListener('click', function() {
+        key.value = '';
+        save();
+        key.focus();
+      });
+      if (resetLink) resetLink.addEventListener('click', async function(e) {
+        e.preventDefault();
+        try {
+          await fetch('/api/tavily/reset', { method: 'POST' });
+          if (qEl) qEl.textContent = '0';
+          if (cEl) cEl.textContent = '0';
+        } catch (e) { /* тихо */ }
+      });
+
+      window.TavilyModule = { load: load };
+    })();
+
+    // ===== Tesseract OCR: управление списком языков =====
+    (function() {
+      // Курируемый каталог самых частых tesseract-кодов. Не исчерпывающий — для редких
+      // языков пользователь впишет код вручную в селект (валидация на бэке: 2–12 латиниц).
+      // Полный список: https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html
+      var OCR_CATALOG = [
+        { code: 'eng',     label: 'English (eng)' },
+        { code: 'rus',     label: 'Русский (rus)' },
+        { code: 'ukr',     label: 'Українська (ukr)' },
+        { code: 'bel',     label: 'Беларуская (bel)' },
+        { code: 'kaz',     label: 'Қазақ (kaz)' },
+        { code: 'deu',     label: 'Deutsch (deu)' },
+        { code: 'fra',     label: 'Français (fra)' },
+        { code: 'spa',     label: 'Español (spa)' },
+        { code: 'ita',     label: 'Italiano (ita)' },
+        { code: 'por',     label: 'Português (por)' },
+        { code: 'nld',     label: 'Nederlands (nld)' },
+        { code: 'pol',     label: 'Polski (pol)' },
+        { code: 'ces',     label: 'Čeština (ces)' },
+        { code: 'slk',     label: 'Slovenčina (slk)' },
+        { code: 'ron',     label: 'Română (ron)' },
+        { code: 'hun',     label: 'Magyar (hun)' },
+        { code: 'tur',     label: 'Türkçe (tur)' },
+        { code: 'swe',     label: 'Svenska (swe)' },
+        { code: 'nor',     label: 'Norsk (nor)' },
+        { code: 'fin',     label: 'Suomi (fin)' },
+        { code: 'dan',     label: 'Dansk (dan)' },
+        { code: 'ell',     label: 'Ελληνικά (ell)' },
+        { code: 'heb',     label: 'עברית (heb)' },
+        { code: 'ara',     label: 'العربية (ara)' },
+        { code: 'fas',     label: 'فارسی (fas)' },
+        { code: 'hin',     label: 'हिन्दी (hin)' },
+        { code: 'ben',     label: 'বাংলা (ben)' },
+        { code: 'tha',     label: 'ไทย (tha)' },
+        { code: 'vie',     label: 'Tiếng Việt (vie)' },
+        { code: 'jpn',     label: '日本語 (jpn)' },
+        { code: 'kor',     label: '한국어 (kor)' },
+        { code: 'chi_sim', label: '中文 简体 (chi_sim)' },
+        { code: 'chi_tra', label: '中文 繁體 (chi_tra)' }
+      ];
+
+      var chipsEl   = document.getElementById('ocrLangsChips');
+      var selectEl  = document.getElementById('ocrLangsSelect');
+      var addBtn    = document.getElementById('ocrLangAddBtn');
+      var savedMsg  = document.getElementById('ocrLangsSavedMsg');
+      var errorMsg  = document.getElementById('ocrLangsErrorMsg');
+      if (!chipsEl || !selectEl || !addBtn) return;
+
+      // Текущие активные коды. Источник истины — БД (через /api/ocr/languages).
+      // window.OcrLanguages синхронизируется отсюда, чтобы chat.js видел тот же список.
+      var activeLangs = [];
+
+      function setLangs(langs) {
+        activeLangs = (langs || []).slice();
+        window.OcrLanguages = activeLangs.slice();
+        renderChips();
+        rebuildSelect();
+      }
+
+      function flash(el, ms) {
+        if (!el) return;
+        el.style.display = '';
+        setTimeout(function() { el.style.display = 'none'; }, ms || 2000);
+      }
+
+      function showError(text) {
+        if (!errorMsg) return;
+        errorMsg.textContent = text;
+        flash(errorMsg, 3500);
+      }
+
+      function labelFor(code) {
+        for (var i = 0; i < OCR_CATALOG.length; i++)
+          if (OCR_CATALOG[i].code === code) return OCR_CATALOG[i].label;
+        return code; // кастомный код, которого нет в каталоге
+      }
+
+      function renderChips() {
+        chipsEl.innerHTML = '';
+        if (activeLangs.length === 0) {
+          var hint = document.createElement('span');
+          hint.className = 'settings-desc';
+          hint.textContent = '(пусто — добавьте хотя бы один язык)';
+          chipsEl.appendChild(hint);
+          return;
+        }
+        activeLangs.forEach(function(code) {
+          var chip = document.createElement('span');
+          chip.className = 'ocr-lang-chip';
+          chip.title = code;
+          var txt = document.createElement('span');
+          txt.textContent = labelFor(code);
+          chip.appendChild(txt);
+          var x = document.createElement('button');
+          x.type = 'button';
+          x.className = 'ocr-lang-chip-close';
+          x.title = 'Убрать';
+          x.innerHTML = '<i class="bi bi-x"></i>';
+          x.addEventListener('click', function() { removeLang(code); });
+          chip.appendChild(x);
+          chipsEl.appendChild(chip);
+        });
+      }
+
+      // В select показываем только то, чего ещё нет в активных.
+      function rebuildSelect() {
+        selectEl.innerHTML = '<option value="">— выберите —</option>';
+        OCR_CATALOG.forEach(function(item) {
+          if (activeLangs.indexOf(item.code) >= 0) return;
+          var opt = document.createElement('option');
+          opt.value = item.code;
+          opt.textContent = item.label;
+          selectEl.appendChild(opt);
+        });
+        // Опция «свой код» — открывает prompt
+        var customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = 'Другой код вручную…';
+        selectEl.appendChild(customOpt);
+      }
+
+      async function load() {
+        try {
+          var resp = await fetch('/api/ocr/languages');
+          if (!resp.ok) return;
+          var d = await resp.json();
+          setLangs(d.languages || []);
+        } catch (e) { /* тихо */ }
+      }
+
+      async function saveAndRefresh(newList) {
+        try {
+          var resp = await fetch('/api/ocr/languages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ languages: newList })
+          });
+          var data = await resp.json().catch(function() { return {}; });
+          if (!resp.ok) {
+            showError(data.error || 'Не удалось сохранить');
+            return false;
+          }
+          setLangs(data.languages || newList);
+          flash(savedMsg, 2000);
+          return true;
+        } catch (e) {
+          showError('Ошибка сети: ' + e.message);
+          return false;
+        }
+      }
+
+      function addLang(code) {
+        code = (code || '').trim().toLowerCase();
+        if (!code) return;
+        if (!/^[a-z_]{2,12}$/.test(code)) {
+          showError('Неверный код языка: «' + code + '». Допустимо 2–12 латинских букв и подчёркивание (rus, eng, chi_sim).');
+          return;
+        }
+        if (activeLangs.indexOf(code) >= 0) return;
+        var newList = activeLangs.concat([code]);
+        saveAndRefresh(newList);
+      }
+
+      function removeLang(code) {
+        if (activeLangs.length <= 1) {
+          showError('Нужен хотя бы один язык.');
+          return;
+        }
+        var newList = activeLangs.filter(function(c) { return c !== code; });
+        saveAndRefresh(newList);
+      }
+
+      addBtn.addEventListener('click', function() {
+        var v = selectEl.value;
+        if (!v) return;
+        if (v === '__custom__') {
+          var custom = window.prompt('Введите tesseract-код языка (2–12 латинских букв, например: vie, chi_sim, urd):');
+          if (custom) addLang(custom);
+        } else {
+          addLang(v);
+        }
+        selectEl.value = '';
+      });
+
+      window.TesseractOcrModule = { load: load };
+    })();
+
+    // ===== Секция «О программе»: путь к пользовательским данным =====
+    (function() {
+      var modeEl = document.getElementById('aboutMode');
+      var pathEl = document.getElementById('aboutPath');
+      var openRootBtn = document.getElementById('aboutOpenRootBtn');
+      var openLogsBtn = document.getElementById('aboutOpenLogsBtn');
+      var openDbBtn   = document.getElementById('aboutOpenDbBtn');
+      var errEl       = document.getElementById('aboutOpenErr');
+      if (!modeEl || !openRootBtn) return;
+
+      var loaded = false;
+
+      async function load() {
+        if (loaded) return;
+        try {
+          var resp = await fetch('/api/userdata');
+          if (!resp.ok) return;
+          var d = await resp.json();
+          modeEl.textContent = d.isPortable ? 'Portable (рядом с exe)' : 'Установленное (%LOCALAPPDATA%)';
+          pathEl.textContent = d.root;
+          loaded = true;
+        } catch (_) { /* молча — кнопки всё равно работают */ }
+      }
+
+      async function open(kind) {
+        errEl.style.display = 'none';
+        try {
+          var resp = await fetch('/api/userdata/open?kind=' + encodeURIComponent(kind), { method: 'POST' });
+          if (!resp.ok) {
+            var msg = 'Ошибка ' + resp.status;
+            try { var j = await resp.json(); if (j && j.error) msg = j.error; } catch (_) {}
+            errEl.textContent = msg;
+            errEl.style.display = '';
+          }
+        } catch (e) {
+          errEl.textContent = 'Ошибка: ' + e.message;
+          errEl.style.display = '';
+        }
+      }
+
+      openRootBtn.addEventListener('click', function() { open('root'); });
+      openLogsBtn.addEventListener('click', function() { open('logs'); });
+      openDbBtn.addEventListener('click',   function() { open('db'); });
+
+      window.AboutModule = { load: load };
+    })();
+
+    // ===== Bootstrap списка OCR-языков =====
+    // Тянем при старте, чтобы chat.js видел window.OcrLanguages сразу — до открытия настроек.
+    window.OcrLanguages = window.OcrLanguages || ['rus', 'eng'];
+    window.OcrLanguagesReady = fetch('/api/ocr/languages')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(d) {
+        if (d && Array.isArray(d.languages) && d.languages.length > 0) {
+          window.OcrLanguages = d.languages.slice();
+        }
+      })
+      .catch(function() { /* фоллбэк — оставляем дефолт rus+eng */ });
+
+    // ===== Bootstrap клиентских лимитов =====
+    // Один запрос /api/limits на старте — заполняет window.AppLimits.
+    // Модули секций перечитывают по своей логике, а пока используется как кэш для chat.js / health-ping.
+    window.AppLimits = window.AppLimits || {};
+    window.AppLimitsReady = fetch('/api/limits')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(d) { if (d) Object.assign(window.AppLimits, d); })
+      .catch(function() { /* фоллбэки в коде */ });
+
+    // ===== Индикатор подключения к серверу =====
+    (function() {
+      var dot = document.getElementById('statusDot');
+      if (!dot) return;
+
+      // Дефолты — заменятся после загрузки лимитов с сервера.
+      var PING_INTERVAL_MS = 10000;
+      var PING_TIMEOUT_MS = 4000;
+
+      function setState(state, info) {
+        dot.classList.remove('offline', 'checking');
+        if (state === 'offline') dot.classList.add('offline');
+        else if (state === 'checking') dot.classList.add('checking');
+        // 'online' = базовый зелёный
+
+        var label = state === 'online'  ? 'Подключено к серверу'
+                  : state === 'offline' ? 'Нет связи с сервером'
+                  : 'Проверка соединения…';
+        dot.title = label + (info ? ' · ' + info : '');
+      }
+
+      async function ping() {
+        // Если браузер сам знает, что offline — не дёргаемся
+        if (navigator.onLine === false) {
+          setState('offline', 'браузер в offline');
+          return;
+        }
+        setState('checking');
+        var ctrl = new AbortController();
+        var timer = setTimeout(function() { ctrl.abort(); }, PING_TIMEOUT_MS);
+        try {
+          var resp = await fetch('/api/health', { method: 'GET', cache: 'no-store', signal: ctrl.signal });
+          clearTimeout(timer);
+          if (resp.ok) {
+            setState('online', 'проверено ' + new Date().toLocaleTimeString('ru-RU'));
+          } else {
+            setState('offline', 'HTTP ' + resp.status);
+          }
+        } catch (e) {
+          clearTimeout(timer);
+          setState('offline', e && e.name === 'AbortError' ? 'таймаут' : 'ошибка сети');
+        }
+      }
+
+      // Ждём загрузку серверных лимитов и применяем их к интервалу/таймауту пинга.
+      // Если лимиты так и не пришли (нет сети к /api/limits) — стартуем с дефолтами.
+      function start() {
+        var L = window.AppLimits || {};
+        if (L.health_ping_interval_ms > 0) PING_INTERVAL_MS = L.health_ping_interval_ms;
+        if (L.health_ping_timeout_ms > 0)  PING_TIMEOUT_MS  = L.health_ping_timeout_ms;
+        ping();
+        setInterval(ping, PING_INTERVAL_MS);
+      }
+      if (window.AppLimitsReady && typeof window.AppLimitsReady.then === 'function') {
+        window.AppLimitsReady.then(start);
+      } else {
+        start();
+      }
+
+      // Мгновенная реакция на смену сетевого состояния браузера
+      window.addEventListener('online',  ping);
+      window.addEventListener('offline', function() { setState('offline', 'браузер в offline'); });
+    })();
+  </script>
+</body>
+</html>

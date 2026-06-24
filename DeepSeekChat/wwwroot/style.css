@@ -1,0 +1,1882 @@
+/* ===== ДОПОЛНИТЕЛЬНЫЕ СТИЛИ ПОВЕРХ BOOTSTRAP ===== */
+
+/* Bootstrap-овский .text-light хардкодит #f8f9fa (белый) через !important.
+   В шапке и настройках этот класс висит на десятках label/input — в светлой
+   теме текст превращался в белое-на-белом. Перегружаем на нашу переменную:
+   тёмная тема — почти-белый, светлая — почти-чёрный. Без !important Bootstrap
+   победил бы по специфичности. */
+.text-light {
+  color: var(--text-primary) !important;
+}
+
+/* ===== ПЕРЕМЕННЫЕ ТЕМЫ =====
+   Сейчас определена только тёмная тема. Светлая будет добавлена позже как
+   :root[data-theme="light"] с переопределением этих же переменных.
+   Акцентные цвета (синий-бренд, статусы зелёный/жёлтый/красный, warning-палитра)
+   сознательно оставлены хардкодом — они семантические и не зависят от темы. */
+:root {
+  /* Фоны */
+  --bg-main: #1e1e1e;          /* главное окно чата, AI-пузырь, шапка, нижняя панель ввода */
+  --bg-panel: #1a1a1a;         /* левая панель, settings-nav, фон pre-кода, balance-card */
+  --bg-control: #2a2a2a;       /* инпуты, путь к рабочей директории, dropdown, app-modal, context-menu */
+  --bg-control-hover: #333;    /* hover на инпутах/dropdown-btn */
+  --bg-control-strong: #3a3a3a;/* hover пунктов меню, плотные разделители */
+
+  /* Бордеры */
+  --border-default: #444;      /* основные бордеры полей, селектов, модалок */
+  --border-strong: #666;       /* focus/hover-бордеры, ручка resize при hover */
+  --border-subtle: #333;       /* тонкие разделители (pre, settings-nav, balance) */
+
+  /* Текст */
+  --text-bright: #fff;         /* заголовки, активные пункты, «Новый чат» */
+  --text-primary: #ddd;        /* основной текст сообщений, путь к директории */
+  --text-secondary: #aaa;      /* иконки-кнопки, вторичный текст */
+  --text-muted: #888;          /* плейсхолдер, мелкая метаинформация */
+  --text-faint: #777;          /* ПРОЕКТ/ЧАТЫ/КОНТЕКСТ, пустые состояния */
+
+  /* Акценты (тема-независимые) */
+  --accent-primary: #0d6efd;
+  --accent-primary-hover: #0b5ed7;
+  --accent-primary-active: #0a58ca;
+  --on-accent: #fff;           /* текст/иконки на синих кнопках */
+
+  /* Warning-палитра (PowerShell-подтверждение, «ответ обрезан», предупреждение
+     в настройках Thinking). В тёмной теме — приглушённо-янтарная гамма;
+     в светлой переопределяется на светло-жёлтый фон с тёмным текстом. */
+  --warn-bg: #2a2418;
+  --warn-border: #5a4a22;
+  --warn-accent: #d8a23a;       /* левая полоса, иконка */
+  --warn-text: #e0c890;         /* основной текст плашки */
+}
+
+/* Светлая тема — включается через атрибут data-theme="light" на <html>.
+   По ТЗ: все фоны — один тон, близкий к белому; почти-белый текст становится
+   почти-чёрным; серые бордеры/приглушённый текст не трогаем — они унаследуются
+   из :root (variable fallback). Акценты (синий, статусы, warning) тоже не меняются. */
+:root[data-theme="light"] {
+  /* Основные фоны — все одинаковые, близкие к белому (как просил) */
+  --bg-main: #f2f2f2;
+  --bg-panel: #f2f2f2;
+  --bg-control: #f2f2f2;
+  /* Hover/strong — слегка темнее основного фона, иначе наведение/активное состояние
+     (например, hover на пунктах дропдауна, активный пункт меню настроек, hover
+     инпута) визуально не отличается от покоя. */
+  --bg-control-hover: #e8e8e8;
+  --bg-control-strong: #dfdfdf;
+
+  /* Бордеры — переинвертированы, чтобы визуальный «вес» совпадал с тёмной темой:
+     иначе #444 на #f2f2f2 = почти-чёрная жирная линия, а в тёмной теме она была
+     еле заметной серой. По тому же принципу: ручка resize и разделители. */
+  --border-default: #d0d0d0;
+  --border-strong: #a0a0a0;
+  --border-subtle: #e0e0e0;
+
+  /* Почти-белый → почти-чёрный (только два самых ярких уровня).
+     --text-secondary / --text-muted / --text-faint остаются серыми из :root. */
+  --text-bright: #1a1a1a;
+  --text-primary: #222;
+
+  /* Warning-палитра для светлой темы: светло-жёлтый фон, насыщенная янтарная
+     полоса/иконка, тёмный читаемый текст. --warn-accent оставляем тем же —
+     он семантический «янтарный» в обеих темах. */
+  --warn-bg: #fffaee;
+  --warn-border: #e8d480;
+  --warn-text: #6b4f0e;
+}
+
+/* Шапка — тёмная, без стандартных отступов navbar */
+.header-custom {
+  background-color: var(--bg-main);
+  min-height: 70px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  z-index: 1030;
+}
+
+/* Лого */
+.navbar-brand {
+  color: var(--accent-primary);
+  font-weight: 600;
+  font-size: 1.5rem;
+  margin-top: -5px;
+}
+.navbar-brand:hover {
+  color: var(--accent-primary);
+}
+
+/* Поле ввода — более тёмное, в стиле шапки */
+.search-input {
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+.search-input::placeholder {
+  color: var(--text-muted);
+}
+.search-input:focus {
+  background-color: var(--bg-control-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+/* Поле рабочей директории: подсветка результата проверки пути.
+   readonly оставляет каретку/прокрутку (End/Home), но запрещает ввод. */
+#workdirInput.workdir-valid {
+  border-color: #2e7d32;
+}
+#workdirInput.workdir-invalid {
+  border-color: #a33;
+  color: #f88;
+}
+#workdirInput.workdir-checking {
+  border-color: #ffc107;
+}
+
+/* Иконки-кнопки — прозрачные, подсветка при наведении */
+.icon-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  padding: 4px 6px;
+  transition: background 0.2s, color 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon-btn:hover {
+  background: var(--bg-control-strong);
+  color: var(--text-bright);
+}
+.icon-btn:active {
+  background: var(--bg-control-hover) !important;
+  color: var(--text-bright) !important;
+}
+
+/* Клик-эффект для кнопки с папкой — чуть «глубже», чем у обычной icon-btn */
+.folder-btn:active {
+  background: var(--bg-control-hover) !important;
+}
+
+/* Кнопка с папкой — компактная высота, шире стандартной */
+.folder-btn {
+  height: 31px;
+  width: 44px;
+  border-radius: 6px;
+}
+
+/* Круглая кнопка "+" */
+.rounded-circle {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0px;
+  margin-left: 10px;
+}
+
+/* Кнопка 0% */
+.proc-btn {
+  margin-right: 8px;
+}
+/* Индикатор размера запроса: ≥80% — жёлтый, ≥100% — красный. */
+.proc-btn.proc-btn-warn {
+  color: #ffc107 !important;
+  border-color: #ffc107 !important;
+}
+.proc-btn.proc-btn-over {
+  color: #fff !important;
+  background-color: #dc3545 !important;
+  border-color: #dc3545 !important;
+}
+
+/* Селекты (выпадающие списки) — в стиле тёмной темы */
+.custom-select {
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.custom-select:focus {
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+
+/* Чекбокс и радио — подкрашиваем, делаем компактными, без белых точек */
+
+/* Курсор-рука для всех чекбоксов и radio */
+.form-check-input {
+  cursor: pointer;
+}
+.form-check-label {
+  cursor: pointer;
+}
+
+/* ТОЛЬКО наши маленькие radio/checkbox — через свой класс */
+.form-check-input-sm {
+  cursor: pointer;
+  width: 10px !important;
+  height: 10px !important;
+  margin-top: 0 !important;
+  position: relative;
+  top: 5px;
+}
+
+/* Убираем стандартный bg-image Bootstrap (белую точку в радио) */
+.form-check-input-sm[type="radio"] {
+  background-image: none !important;
+}
+.form-check-input-sm[type="radio"]:checked {
+  background-color: var(--accent-primary) !important;
+  border-color: var(--accent-primary) !important;
+  background-image: none !important;
+}
+.form-check-input-sm[type="radio"]:not(:checked) {
+  background-color: var(--bg-control) !important;
+  border-color: var(--border-strong) !important;
+}
+
+/* Неактивные радиокнопки (когда Thinking выключен) — серые */
+.form-check-input-sm:disabled {
+  opacity: 0.4 !important;
+}
+.form-check-input-sm:disabled + .form-check-label {
+  opacity: 0.4;
+}
+
+/* Уменьшаем текст и высоту строк radio-группы */
+.radio-group {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-right: 8px;
+}
+
+.form-check-sm {
+  min-height: auto;
+  margin-bottom: 0;
+}
+.form-check-sm .form-check-label {
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+/* ===== BOOTSTRAP DROPDOWN С ТРЕУГОЛЬНИКОМ ===== */
+
+/* Кнопка дропдауна — в стиле select (тёмная, компактная) */
+.dropdown-btn {
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  height: 31px;          /* как у form-control-sm */
+  line-height: 1.5;
+}
+.dropdown-btn:hover {
+  background-color: var(--bg-control-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.dropdown-btn:focus {
+  box-shadow: none;
+  background-color: var(--bg-control);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+/* При зажатии ЛКМ — сохраняем тёмный вид */
+.dropdown-btn:active {
+  background-color: var(--bg-control) !important;
+  border-color: var(--border-default) !important;
+  color: var(--text-primary) !important;
+}
+/* Когда dropdown открыт — кнопка остаётся видимой */
+.dropdown.show .dropdown-btn {
+  background-color: var(--bg-control);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+/* Треугольник — CSS border-trick, плавно поворачивается при раскрытии, всегда справа */
+.dropdown-arrow {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4px solid var(--text-secondary);
+  transition: transform 0.4s ease;
+  flex-shrink: 0;
+}
+
+/* Когда дропдаун открыт (Bootstrap вешает .show на родительский .dropdown) */
+.dropdown.show .dropdown-arrow {
+  transform: rotate(180deg);
+}
+
+/* Меню дропдауна — компактнее. HTML использует Bootstrap-ский класс
+   .dropdown-menu-dark, который выставляет --bs-dropdown-* в тёмные значения.
+   Перегружаем эти переменные на свои — Bootstrap прочитает их и нарисует меню
+   в актуальной теме (тёмная — почти как было, светлая — белый фон с тёмным текстом). */
+.dropdown-menu-custom {
+  min-width: 100px;
+  font-size: 0.8rem;
+  padding: 2px 0;
+
+  --bs-dropdown-bg: var(--bg-control);
+  --bs-dropdown-color: var(--text-primary);
+  --bs-dropdown-border-color: var(--border-default);
+  --bs-dropdown-link-color: var(--text-primary);
+  --bs-dropdown-link-hover-bg: var(--bg-control-hover);
+  --bs-dropdown-link-hover-color: var(--text-bright);
+  --bs-dropdown-link-active-bg: var(--accent-primary);
+  --bs-dropdown-link-active-color: var(--on-accent);
+}
+.dropdown-menu-custom .dropdown-item {
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+/* ===== ПЕРЕКЛЮЧАТЕЛЬ ТЕМЫ ===== */
+
+/* Кнопка справа в шапке. В тёмной теме показываем «солнышко» (предложение
+   переключиться на светлую), в светлой — «луну». Управление иконкой — через
+   CSS, JS только меняет атрибут data-theme на <html>. */
+.theme-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  font-size: 1.05rem;
+  transition: background 0.2s, color 0.2s;
+}
+.theme-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-bright);
+}
+/* В светлой теме hover-фон тёмный, иначе «прозрачно-белое на белом» не видно;
+   плюс сам месяц делаем заметно темнее — наследуемый --text-secondary (#aaa)
+   на белом еле читается. */
+:root[data-theme="light"] .theme-toggle-btn {
+  color: #555;
+}
+:root[data-theme="light"] .theme-toggle-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text-bright);
+}
+/* По умолчанию (тёмная тема) — иконка sun, иконка moon скрыта.
+   В светлой — наоборот. Иконки внутри <button>: <i class="bi bi-sun"></i><i class="bi bi-moon-stars"></i> */
+.theme-toggle-btn .theme-icon-moon { display: none; }
+:root[data-theme="light"] .theme-toggle-btn .theme-icon-sun { display: none; }
+:root[data-theme="light"] .theme-toggle-btn .theme-icon-moon { display: inline-block; }
+
+/* Кружок статуса подключения */
+.status-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: #28a745; /* зелёный — подключено */
+  display: inline-block;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease;
+}
+.status-dot.offline {
+  background-color: #dc3545; /* красный — нет связи */
+}
+.status-dot.checking {
+  background-color: #ffc107; /* жёлтый — проверка */
+}
+
+/* ===== ОСНОВНАЯ ОБЛАСТЬ: ЛЕВАЯ ПАНЕЛЬ + MAIN + РУЧКА ===== */
+
+.content-wrapper {
+  display: flex;
+  height: calc(100vh - 70px); /* минус шапка (header-custom min-height: 70px) */
+  margin-top: 70px;           /* под шапкой */
+  overflow: hidden;
+}
+
+/* Левая панель */
+.left-panel {
+  width: 250px;           /* по умолчанию = минимум */
+  min-width: 250px;
+  max-width: 450px;
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Шапка с папкой проекта — над списком чатов, не скроллится */
+.project-header {
+  flex-shrink: 0;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.project-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-primary);
+  margin-bottom: 2px;
+}
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.project-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Кнопка "−" — убрать рабочую директорию */
+.project-clear-btn {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: var(--accent-primary);
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  line-height: 1;
+  transition: background 0.15s;
+}
+.project-clear-btn:hover {
+  background: var(--bg-control-strong);
+}
+/* Сохраняем высоту строки, когда названия нет (директория не задана) —
+   чтобы блок не менял высоту и список чатов не прыгал. */
+.project-name:empty::after {
+  content: '\00a0';
+}
+/* Папка задана, но не найдена при проверке */
+.project-name.project-name-missing {
+  color: #f88;
+}
+
+/* Заголовок «Чаты» — воздух между блоком проекта и списком */
+.chats-list-header {
+  flex-shrink: 0;
+  padding: 16px 14px 12px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-primary);
+}
+
+/* Тело левой панели — резиновое, скроллится */
+.left-panel-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* Обёртка двух списков (Чаты + Контекст): занимает всё свободное место
+   панели и делит его между секциями. min-height:0 — чтобы внутренние
+   списки могли скроллиться, а не распирать панель. */
+.left-lists {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* «Чаты» — забирают всё свободное место (basis:0 + grow) и скроллятся
+   внутри себя, не распирая панель. */
+.chats-section {
+  flex: 1 1 0;
+  min-height: 120px;
+  overflow-y: auto;
+}
+
+/* Заголовок секции «Контекст» — с кнопкой «открыть папку» справа. */
+.context-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+.context-open-btn {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  color: var(--accent-primary);
+  cursor: pointer;
+  border-radius: 4px;
+  line-height: 1;
+  /* Иначе иконка наследует font-size: 0.7rem от .chats-list-header и выглядит мелкой/бледной. */
+  font-size: 0.9rem;
+}
+.context-open-btn:hover:not(:disabled) {
+  background: var(--bg-control-strong);
+}
+.context-open-btn:disabled {
+  opacity: 0.5;
+}
+
+/* Список файлов контекста: высота по содержимому, но не выше половины
+   области списков (max-height:50% относительно .left-lists). При переполнении —
+   внутренний скролл. flex:0 0 auto — НЕ растёт сверх контента и, главное,
+   НЕ сжимается под напором длинного списка чатов (иначе скролл включался бы
+   раньше, чем секция дорастёт до половины). */
+.context-list {
+  flex: 0 0 auto;
+  max-height: 50%;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.context-list-empty {
+  /* Совпадает с .context-item — чтобы при появлении первого файла секция не дёргалась. */
+  padding: 4px 10px 4px 14px;
+  color: var(--text-faint);
+  font-size: 0.8rem;
+  text-align: center;
+}
+.context-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 14px;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+.context-item:hover {
+  background: var(--bg-control-strong);
+}
+.context-item i.bi-file-earmark-text {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.context-item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-item-remove {
+  background: none;
+  border: none;
+  padding: 0;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  cursor: pointer;
+  border-radius: 50%;
+  line-height: 1;
+  flex-shrink: 0;
+  visibility: hidden;
+}
+.context-item:hover .context-item-remove {
+  visibility: visible;
+}
+.context-item-remove:hover {
+  /* То же: фон строки контекста уже #3a3a3a, кнопке нужен шаг светлее. */
+  background: #555;
+  color: var(--text-bright);
+}
+:root[data-theme="light"] .context-item-remove:hover {
+  background: #f2f2f2;
+  color: #1a1a1a;
+}
+
+/* Нижняя панель ввода в левой панели */
+.left-bottom-bar {
+  flex-shrink: 0;
+  justify-content: space-evenly;
+}
+
+/* Ручка-перегородка */
+.resize-handle {
+  width: 3px;
+  background-color: var(--border-default);
+  cursor: col-resize;
+  flex-shrink: 0;
+  transition: background-color 0.2s;
+}
+.resize-handle:hover {
+  background-color: var(--border-strong);
+}
+
+/* Main Content (резиновый) */
+.main-content {
+  flex: 1;
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Тело main — резиновое, скроллится */
+.main-content-body {
+  flex: 1;
+  overflow-y: auto;
+  position: relative;
+}
+
+/* Bootstrap-класс p-4 ставит padding: 1.5rem !important со всех сторон.
+   В чате это даёт слишком большой зазор внизу: padding 24px + margin-bottom
+   последнего пузыря 12px = 36px, тогда как слева всего 24px. Уменьшаем
+   только нижний padding до 0.75rem (12px) — тогда суммарно низ = 24px,
+   симметрично левому отступу. */
+#chatBody.p-4 {
+  padding-bottom: 0.5rem !important;
+  /* Центрируем содержимое чата в виртуальной колонке шириной 1100px:
+     динамический горизонтальный padding оставляет скроллбар у правого края
+     окна, а сами сообщения остаются по центру. На узких окнах падает
+     до 1.5rem (24px) — дефолт Bootstrap p-4. */
+  padding-left: max(1.5rem, calc((100% - 1100px) / 2)) !important;
+  padding-right: max(1.5rem, calc((100% - 1100px) / 2)) !important;
+}
+
+/* ===== ИНДИКАТОР «МОДЕЛЬ ОТВЕЧАЕТ» =====
+   Узкая полоска прямо над полем ввода: три пульсирующие точки + подпись.
+   Показывается из chat.js в enterStreamingUI(), прячется в leaveStreamingUI().
+   Фон — как у окна чата (.main-content #121212), чтобы полоса воспринималась
+   как продолжение скролл-области, а не часть зоны ввода. */
+.chat-thinking-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  background-color: var(--bg-main);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.thinking-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--text-secondary);
+  display: inline-block;
+  animation: thinkingPulse 1.2s ease-in-out infinite;
+}
+.thinking-dot:nth-child(2) { animation-delay: 0.15s; }
+.thinking-dot:nth-child(3) { animation-delay: 0.30s; }
+
+@keyframes thinkingPulse {
+  0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
+  40%          { opacity: 1;    transform: scale(1.15); }
+}
+
+.thinking-label {
+  letter-spacing: 0.2px;
+}
+
+/* Обёртка нижней зоны ввода: чипы прикреплённых файлов + панель ввода.
+   Цель для drag&drop текстовых файлов. */
+.chat-input-zone {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background-color: var(--bg-main);
+  position: relative;
+}
+
+.chat-input-zone.dragover::after {
+  content: 'Отпустите файл — он прикрепится к этому сообщению';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(60, 110, 200, 0.18);
+  border: 1px dashed rgba(120, 170, 255, 0.7);
+  color: #cfe1ff;
+  font-size: 14px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Ряд чипов с прикреплёнными файлами над полем ввода. */
+.chat-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 20px 0 20px;
+}
+
+.chat-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  padding: 4px 6px 4px 10px;
+  background: var(--bg-control-strong);
+  border: 1px solid var(--border-default);
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.chat-attachment-chip i.bi-paperclip,
+.chat-attachment-chip i.bi-card-text,
+.chat-attachment-chip i.bi-arrow-clockwise,
+.chat-attachment-chip i.bi-exclamation-triangle,
+.chat-attachment-chip i.bi-eye-slash {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* OCR-статусы чипа: фон/рамка подсказывают состояние без необходимости hover'ить tooltip. */
+.chat-attachment-chip.chip-progress {
+  background: rgba(13, 110, 253, 0.18);
+  border-color: rgba(110, 168, 254, 0.5);
+}
+.chat-attachment-chip.chip-progress i.bi-arrow-clockwise {
+  color: #6ea8fe;
+}
+.chat-attachment-chip.chip-error {
+  background: rgba(220, 53, 69, 0.18);
+  border-color: rgba(255, 130, 140, 0.5);
+  color: #ffb3ba;
+}
+.chat-attachment-chip.chip-error i.bi-exclamation-triangle {
+  color: #ff9aa5;
+}
+.chat-attachment-chip.chip-warn {
+  background: rgba(255, 193, 7, 0.14);
+  border-color: rgba(255, 213, 79, 0.45);
+  color: #ffd97a;
+}
+.chat-attachment-chip.chip-warn i.bi-eye-slash {
+  color: #ffd97a;
+}
+
+/* Вращение иконки прогресса OCR. */
+@keyframes chip-spin {
+  to { transform: rotate(360deg); }
+}
+.chat-attachment-chip i.spin {
+  display: inline-block;
+  animation: chip-spin 1s linear infinite;
+}
+
+/* Чипы активных языков OCR в Настройках → Tesseract OCR. */
+.ocr-langs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 0;
+}
+.ocr-lang-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  background: rgba(13, 110, 253, 0.18);
+  border: 1px solid var(--border-default);
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.ocr-lang-chip-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  cursor: pointer;
+  line-height: 1;
+}
+.ocr-lang-chip-close:hover {
+  background: #f2f2f2;
+  color: #1a1a1a;
+}
+
+.chat-attachment-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-attachment-chip-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  line-height: 1;
+}
+.chat-attachment-chip-close:hover {
+  background: var(--bg-control-strong);
+  color: var(--text-bright);
+}
+
+/* Нижняя панель ввода — цвет как шапка, высота как шапка */
+.bottom-input-bar {
+  background-color: var(--bg-main);
+  min-height: 70px;
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-shrink: 0;
+}
+
+/* Поле ввода в нижней панели */
+.bottom-input-bar .search-input {
+  flex: 1;
+}
+
+/* Textarea — выглядит как input, но многострочный.
+   Высота в покое (min-height) совпадает с .btn-send (38px), внутренние отступы
+   дают «воздух» вокруг текста. Auto-grow в chat.js увеличивает высоту по содержимому
+   до max-height. */
+.chat-textarea {
+  resize: none;
+  overflow-y: hidden;
+  min-height: 38px;
+  max-height: 240px;
+  line-height: 1.5;
+  padding: 8px 14px;
+  border-radius: 6px;
+}
+
+
+/* Квадратная кнопка отправки */
+.btn-send {
+  width: 38px;
+  height: 38px;
+  background-color: var(--accent-primary);
+  border: none;
+  border-radius: 6px;
+  color: var(--on-accent);
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s;
+  flex-shrink: 0;
+}
+.btn-send:hover {
+  background-color: var(--accent-primary-hover);
+}
+.btn-send:active {
+  background-color: var(--accent-primary-active);
+}
+
+/* Та же кнопка в режиме «Стоп» во время стрима: остаётся синей, краснеет
+   только при наведении (явный визуальный намёк, что это прерывание). */
+.btn-send.btn-send-stop:hover {
+  background-color: #dc3545;
+}
+
+/* Спиннер внутри кнопки отправки — крупнее и медленнее */
+.btn-spinner {
+  --bs-spinner-animation-speed: 1.2s;
+  --bs-spinner-border-width: 0.2em;
+  width: 20px;
+  height: 20px;
+}
+
+/* ===== СПИСОК ЧАТОВ (левая панель) ===== */
+
+.chats-list-empty {
+  padding: 16px;
+  color: var(--text-faint);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.chat-item {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  border-left: 3px solid transparent;
+  transition: background 0.15s, border-color 0.15s;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-item:hover {
+  background-color: var(--bg-control-strong);
+}
+
+.chat-item.active {
+  background-color: rgba(13, 110, 253, 0.15);
+  border-left-color: var(--accent-primary);
+  color: var(--text-bright);
+}
+
+.chat-item-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Кнопка "три точки" справа на элементе чата */
+.chat-item-menu-btn {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-left: 6px;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  transition: background 0.15s, color 0.15s;
+}
+
+.chat-item-menu-btn:hover {
+  /* На один шаг светлее, чем фон строки на hover (--bg-control-strong = #3a3a3a),
+     иначе кнопка сливается с подсвеченной строкой. */
+  background: #555;
+  color: var(--text-bright);
+}
+:root[data-theme="light"] .chat-item-menu-btn:hover {
+  background: #f2f2f2;
+  color: #1a1a1a;
+}
+
+.chat-item-menu-btn:active {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Контекстное меню (position: fixed — не клиппится overflow родителей) */
+.chat-context-menu {
+  position: fixed;
+  z-index: 2000;
+  min-width: 160px;
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  padding: 4px 0;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  font-size: 0.875rem;
+}
+
+.chat-context-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  padding: 6px 14px;
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.chat-context-menu button:hover {
+  background-color: var(--bg-control-strong);
+  color: var(--text-bright);
+}
+
+.chat-context-menu button.danger {
+  color: #ff6b6b;
+}
+
+.chat-context-menu button.danger:hover {
+  background-color: #4a1f1f;
+  color: #ff8b8b;
+}
+
+/* ===== УНИВЕРСАЛЬНОЕ МОДАЛЬНОЕ ОКНО ===== */
+
+.app-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-modal {
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  min-width: 360px;
+  /* На широких мониторах 90vw давало неприлично растянутое окно. Кап на 560px,
+     но при узких вьюпортах продолжаем уважать 90vw. */
+  max-width: min(560px, 90vw);
+  color: var(--text-primary);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+}
+
+.app-modal-title {
+  padding: 14px 18px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-bright);
+}
+
+.app-modal-body {
+  padding: 16px 18px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.app-modal-body p {
+  margin: 0;
+}
+
+.app-modal-body .app-modal-input {
+  width: 100%;
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  padding: 6px 10px;
+}
+
+.app-modal-body .app-modal-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+.app-modal-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-default);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ===== ИМПОРТ: drag-and-drop ===== */
+
+.import-dropzone {
+  border: 2px dashed var(--border-strong);
+  border-radius: 8px;
+  padding: 28px 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  background-color: var(--bg-main);
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.import-dropzone.dragover {
+  border-color: var(--accent-primary);
+  background-color: rgba(13, 110, 253, 0.08);
+  color: var(--text-primary);
+}
+
+.import-dropzone i {
+  font-size: 2.5rem;
+  color: var(--border-strong);
+  display: block;
+  margin-bottom: 8px;
+}
+
+.import-dropzone.dragover i {
+  color: var(--accent-primary);
+}
+
+.import-dropzone-text {
+  font-size: 1rem;
+  margin-bottom: 4px;
+}
+
+.import-dropzone-or {
+  font-size: 0.85rem;
+  color: var(--text-faint);
+  margin: 8px 0;
+}
+
+.import-result {
+  font-size: 0.9rem;
+}
+
+/* ===== БАЛАНС ===== */
+
+.balance-card {
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  padding: 18px 22px;
+  display: inline-block;
+  min-width: 220px;
+}
+
+.balance-current {
+  font-size: 2.5rem;
+  font-weight: 600;
+  color: var(--text-bright);
+  line-height: 1.1;
+}
+
+.balance-meta {
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  margin-top: 22px;
+}
+
+.balance-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  background-color: var(--bg-main);
+  border: 1px solid var(--bg-control-strong);
+}
+
+.balance-table thead th {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-default);
+  border-right: 1px solid var(--bg-control-strong);
+  color: var(--text-primary);
+  font-weight: 600;
+  background-color: var(--bg-control);
+  position: sticky;
+  top: 0;
+}
+
+.balance-table thead th:last-child {
+  border-right: none;
+}
+
+.balance-table tbody td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--bg-control);
+  border-right: 1px solid var(--bg-control);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.balance-table tbody td:last-child {
+  border-right: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.balance-table tbody tr:hover td {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.balance-empty {
+  text-align: center;
+  color: var(--text-faint);
+  padding: 16px !important;
+  font-style: italic;
+  border-right: none !important;
+}
+
+/* ===== ПУСТОЙ ЧАТ (заставка) ===== */
+
+.chat-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.chat-empty .empty-icon {
+  font-size: 3.5rem;
+  line-height: 1;
+  margin-bottom: 12px;
+}
+
+.chat-empty .empty-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.chat-empty .empty-sub {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+/* ===== СООБЩЕНИЯ ЧАТА ===== */
+
+/* Разделитель с датой/временем (как в Telegram) */
+.chat-date-divider {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0 12px;
+}
+
+.chat-date-pill {
+  background-color: var(--bg-control-strong);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  padding: 4px 12px;
+  border-radius: 12px;
+  user-select: none;
+}
+
+/* В светлой теме --text-secondary (#aaa из :root) почти сливается с фоном плашки
+   (--bg-control-strong = #dfdfdf) — текст становится нечитаемым. Берём средне-тёмный
+   серый явно, чтобы дата осталась «второстепенной», но видимой. */
+:root[data-theme="light"] .chat-date-pill {
+  color: #555;
+}
+
+.chat-message {
+  max-width: 80%;
+  margin-bottom: 12px;
+  padding: 10px 16px;
+  border-radius: 12px 12px 12px 12px;
+  line-height: 1.5;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+/* Сообщение пользователя — синий, справа, верхний правый угол острый */
+.chat-message-user {
+  background-color: var(--accent-primary);
+  color: var(--on-accent);
+  margin-left: auto;
+  border-radius: 12px 0px 12px 12px;
+  width: fit-content;
+  max-width: 80%;
+}
+
+/* Сообщение ассистента — тёмное, слева, верхний левый угол острый.
+   Занимает всю ширину колонки (1100px), в отличие от 80% у .chat-message. */
+.chat-message-assistant {
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  margin-right: auto;
+  border-radius: 0px 12px 12px 12px;
+  max-width: 100%;
+  width: 100%;
+}
+
+/* Сообщение об ошибке */
+.chat-message-error {
+  background-color: #5c1a1a;
+  color: #f88;
+  border: 1px solid #a33;
+}
+
+/* Прерванный пользователем ответ — лёгкая визуальная пометка. */
+.chat-message-stopped {
+  border-left: 3px solid #ffc107;
+  padding-left: 10px;
+  opacity: 0.92;
+}
+
+/* ===== «Ход» ассистента: один или несколько сегментов с плашками между ними ===== */
+.chat-turn-assistant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start; /* пузыри прижаты к левому краю, как и одиночное сообщение */
+  margin-bottom: 12px;
+}
+/* Пока в ходе нет ни одного сегмента/плашки (модель только начала «думать») —
+   контейнер не должен занимать места: иначе между сообщением пользователя
+   и будущим ответом висит лишний 12px-зазор. Когда появится первый ребёнок,
+   правило перестанет действовать и пузырь нормально отобразится. */
+.chat-turn-assistant:empty {
+  display: none;
+  margin: 0;
+}
+/* Дочерние сегменты текста: убираем нижний отступ — внутри хода чередуем
+   с плашками, между ходами расстояние задано margin-bottom самого .chat-turn-assistant. */
+.chat-turn-assistant > .chat-turn-segment {
+  margin-bottom: 4px;
+}
+.chat-turn-assistant > .chat-tool-status,
+.chat-turn-assistant > .chat-confirm {
+  margin-top: 0;
+  margin-bottom: 4px;
+}
+.chat-turn-assistant > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Прерванный пользователем ход: жёлтая полоса слева на всём контейнере. */
+.chat-turn-stopped {
+  border-left: 3px solid #ffc107;
+  padding-left: 10px;
+  opacity: 0.92;
+}
+
+/* Историческая плашка PowerShell (восстанавливается при перечтении чата).
+   Тот же блок, что и live-подтверждение, но без кнопок и в нейтральном тоне. */
+.chat-confirm-history {
+  border-left-color: var(--border-strong);
+  background-color: var(--bg-control);
+}
+.chat-confirm-history .chat-confirm-head {
+  color: var(--text-secondary);
+}
+
+/* Плашка-предупреждение: ответ прерван (max_tokens, content_filter, max_rounds). */
+.chat-stream-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 8px 12px;
+  background-color: #2a2418;
+  border: 1px solid #5a4a22;
+  border-left: 3px solid #d8a23a;
+  border-radius: 6px;
+  color: #e0c890;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  max-width: 90%;
+  word-break: break-word;
+}
+.chat-stream-warning i {
+  color: #d8a23a;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ===== TAVILY / поле API-ключа с показом и очисткой ===== */
+.settings-sep {
+  border: none;
+  border-top: 1px solid var(--bg-control-strong);
+  margin: 22px 0 16px;
+}
+.tavily-title {
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+/* Заголовок подсекции в Настройках (Лимиты / Таймауты / PowerShell) */
+.settings-subsection-title {
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-top: 18px;
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--bg-control-strong);
+}
+.settings-section .settings-subsection-title:first-of-type {
+  margin-top: 12px;
+}
+
+/* В секции PowerShell над "Лимиты PowerShell" — больше воздуха:
+   первая подсекция сразу под тумблером, отделяем её визуально. */
+#section-powershell .settings-subsection-title:first-of-type {
+  margin-top: 32px;
+}
+
+/* В секции Лимиты у подразделов 2…N (Файловые инструменты, Поиск по проекту,
+   Веб (fetch_url + Tavily), Прикреплённые файлы) — больше воздуха сверху,
+   чтобы они визуально отделялись от предыдущей группы полей. */
+#section-limits .settings-subsection-title:not(:first-of-type) {
+  margin-top: 32px;
+}
+.key-input-wrap {
+  position: relative;
+}
+.key-input-wrap input {
+  padding-right: 56px;
+}
+.key-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  padding: 0 5px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+.key-btn:hover { color: var(--text-primary); }
+#tavilyKeyToggle { right: 28px; }
+#tavilyKeyClear { right: 4px; }
+
+/* ===== ПОДТВЕРЖДЕНИЕ POWERSHELL-КОМАНДЫ ===== */
+.chat-confirm {
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  background-color: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-left: 3px solid var(--warn-accent);
+  border-radius: 6px;
+  max-width: 90%;
+}
+.chat-confirm-head {
+  font-size: 0.85rem;
+  color: var(--warn-text);
+  margin-bottom: 6px;
+}
+.chat-confirm-head i { margin-right: 4px; }
+.chat-confirm-cmd {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+.chat-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+.chat-confirm-status {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-top: 6px;
+}
+.chat-confirm-done { border-left-color: #4a7; }
+.chat-confirm-rejected { border-left-color: #a55; opacity: 0.8; }
+
+/* ===== СТАТУС ВЫЗОВА ФАЙЛОВОГО ИНСТРУМЕНТА ===== */
+.chat-tool-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 8px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+  background-color: var(--bg-control-strong);
+  border-left: 2px solid #4a7;
+  border-radius: 4px;
+  width: fit-content;
+  max-width: 100%;
+}
+.chat-tool-status i {
+  color: #4a7;
+  font-size: 0.85rem;
+}
+.chat-tool-status code {
+  color: var(--text-bright);
+  font-family: Consolas, "Courier New", monospace;
+}
+/* Запись на диск — янтарный акцент (отличаем от чтения) */
+.chat-tool-status-write {
+  border-left-color: #d8a23a;
+}
+.chat-tool-status-write i {
+  color: #d8a23a;
+}
+/* Удаление — красный акцент */
+.chat-tool-status-delete {
+  border-left-color: #d05a5a;
+}
+.chat-tool-status-delete i {
+  color: #d05a5a;
+}
+
+/* ===== MARKDOWN В СООБЩЕНИЯХ АССИСТЕНТА ===== */
+
+/* Сообщение-markdown больше не pre-wrap: разметку формирует HTML */
+.markdown-body {
+  white-space: normal;
+}
+/* Во время стрима показываем plain text — сохраняем переносы строк */
+.markdown-body.streaming {
+  white-space: pre-wrap;
+}
+
+/* Убираем лишние внешние отступы у первого/последнего блока,
+   чтобы padding пузыря не задваивался */
+.markdown-body > *:first-child { margin-top: 0; }
+.markdown-body > *:last-child { margin-bottom: 0; }
+
+.markdown-body p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin: 16px 0 8px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-bright);
+}
+.markdown-body h1 { font-size: 1.5rem; }
+.markdown-body h2 { font-size: 1.3rem; }
+.markdown-body h3 { font-size: 1.15rem; }
+.markdown-body h4 { font-size: 1.05rem; }
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.markdown-body li { margin: 2px 0; }
+
+.markdown-body a {
+  color: #6ea8fe;
+  text-decoration: none;
+}
+.markdown-body a:hover { text-decoration: underline; }
+
+/* Инлайн-код — без фона, отличается только моноширинным шрифтом и цветом.
+   На тёмном фоне работает светло-оранжевый #e6a96b; на светлом тот же тон
+   выцветает, поэтому в светлой теме переключаем на насыщенный «жжёный»
+   оранжевый, который читается на белом. */
+.markdown-body code {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 1em;
+  color: #e6a96b;
+  padding: 0 2px;
+}
+:root[data-theme="light"] .markdown-body code {
+  color: #b8500b;
+}
+
+/* Блок кода */
+.markdown-body pre {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin: 0 0 10px;
+  overflow-x: auto;
+}
+.markdown-body pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+  white-space: pre;
+}
+
+/* Цитата */
+.markdown-body blockquote {
+  margin: 0 0 10px;
+  padding: 4px 14px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+.markdown-body blockquote > *:last-child { margin-bottom: 0; }
+
+/* Таблицы */
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0 0 10px;
+  font-size: 0.875rem;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--border-default);
+  padding: 5px 10px;
+}
+.markdown-body th {
+  background-color: var(--bg-control-hover);
+  font-weight: 600;
+}
+
+.markdown-body hr {
+  border: none;
+  border-top: 1px solid var(--border-default);
+  margin: 14px 0;
+}
+
+.markdown-body img {
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+/* ===== ОКНО НАСТРОЕК ===== */
+
+.settings-body {
+  display: flex;
+  flex-direction: row;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Левое меню настроек */
+.settings-nav {
+  width: 200px;
+  min-width: 200px;
+  background-color: var(--bg-panel);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.settings-nav-header {
+  padding: 20px 16px 33px;
+  color: var(--text-bright);
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-top: 0;
+}
+
+/* Заголовок в правой области настроек */
+.settings-title {
+  color: var(--text-bright);
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-top: 0;
+  margin-bottom: 20px;
+}
+
+.settings-nav-item {
+  display: block;
+  padding: 8px 16px;
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  border-left: 3px solid transparent;
+}
+
+.settings-nav-item:hover {
+  background-color: var(--bg-control-strong);
+}
+
+.settings-nav-item.active {
+  background-color: rgba(13, 110, 253, 0.15);
+  color: var(--text-bright);
+  border-left-color: var(--accent-primary);
+}
+
+/* Правая область настроек */
+.settings-content {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.settings-section {
+  display: none;
+}
+
+.settings-section.active {
+  display: block;
+}
+
+.settings-desc {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  margin-top: 5px;
+  margin-bottom: 4px;
+}
+
+/* ===== ТАБЫ ПОВЕДЕНИЯ ===== */
+
+.behavior-tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.behavior-tab {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  padding: 8px 20px;
+  font-size: 0.875rem;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.behavior-tab:hover {
+  color: var(--text-primary);
+}
+
+.behavior-tab.active {
+  color: var(--text-bright);
+  border-bottom-color: var(--accent-primary);
+}
+
+.behavior-panel {
+  display: none;
+}
+
+.behavior-panel.active {
+  display: block;
+}
+
+/* ===== СЛАЙДЕРЫ (RANGE) ===== */
+
+/* Тёмный слайдер Bootstrap */
+.form-range {
+  background-color: transparent;
+  max-width: 450px;
+}
+.form-range::-webkit-slider-runnable-track {
+  background-color: var(--border-default);
+  border-radius: 4px;
+  height: 6px;
+}
+.form-range::-webkit-slider-thumb {
+  background-color: var(--accent-primary);
+  border: none;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.form-range::-webkit-slider-thumb:hover {
+  background-color: var(--accent-primary-hover);
+}
+.form-range::-moz-range-track {
+  background-color: var(--border-default);
+  border-radius: 4px;
+  height: 6px;
+}
+.form-range::-moz-range-thumb {
+  background-color: var(--accent-primary);
+  border: none;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+.form-range:focus::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
+}
+
+/* Значение справа от слайдера */
+.range-value {
+  color: var(--text-bright);
+  font-size: 0.85rem;
+  min-width: 36px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* ===== ПРЕДУПРЕЖДЕНИЕ THINKING MODE ===== */
+
+.behavior-warning {
+  background-color: #2a1f0e;
+  border: 1px solid #665028;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 0;
+}
+
+.behavior-warning-title {
+  color: #f0a030;
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin-bottom: 6px;
+}
+
+.behavior-warning p {
+  color: #c0a070;
+  font-size: 0.8rem;
+  margin: 4px 0;
+  line-height: 1.4;
+}
+
+.behavior-warning code {
+  color: #f0a030;
+  background-color: #3a2a10;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 0.78rem;
+}
+
+/* ===== ТЁМНЫЕ СКРОЛЛБАРЫ ===== */
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) var(--bg-panel);
+}
+
+/* Chrome / Edge / Safari */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-panel);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--border-default);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--border-strong);
+}
+

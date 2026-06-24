@@ -1,0 +1,115 @@
+# DeepSeekChat
+
+Настольный клиент для работы с DeepSeek API под Windows. WPF + WebView2, локальная база чатов на SQLite, вызовы инструментов (файлы, PowerShell, веб-поиск Tavily).
+
+## Скачать / Download
+
+- **Installer (.exe):** [DeepSeekChat-Setup.exe](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Setup-1.0.0.exe)
+- **Portable (.zip):** [DeepSeekChat-Portable.zip](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Portable-1.0.0.zip)
+- **YouTube:** [<YOUTUBE_URL>](<YOUTUBE_URL>)
+
+---
+
+## Русский
+
+### О приложении
+
+DeepSeekChat — десктоп-клиент DeepSeek для Windows. Под капотом — WPF-окно с WebView2, в нём крутится локальный ASP.NET Core сервер с веб-интерфейсом чата. Вся история и настройки хранятся в SQLite на машине пользователя, в облако ничего не уходит, кроме самих запросов к API DeepSeek (и к Tavily, если включён веб-поиск).
+
+### Возможности
+
+- **Режимы**: Chat / Code / Custom — у каждого свой системный промпт, temperature, top_p, max_tokens, штрафы. Плюс общий системный промпт поверх всех режимов.
+- **Thinking mode** (DeepSeek `reasoning_effort: high/max`).
+- **Инструменты**: чтение/запись/правка файлов, list_dir, fetch_url, PowerShell, веб-поиск Tavily, прикреплённые файлы контекста.
+- **Рабочая директория чата** — все файловые операции жёстко привязаны к ней (защита установки приложения).
+- **Защищённые пути** — задаются глобально, модель не сможет их изменить/удалить.
+- **Сжатие истории** в шапке: оставляет последние N tool-вызовов, остальное чистит.
+- **Экспорт/импорт чатов** в Markdown с фронтматтером (формат v3 сохраняет последние 25 tool-вызовов, чтобы после импорта модель видела свой контекст инструментов).
+- **Темы**: светлая / тёмная, выбор запоминается.
+- **Полноэкранный режим**: `Ctrl + D`.
+- **Portable-режим**: если рядом с `.exe` положить папку `data/`, всё хранится в ней; иначе — в `%LocalAppData%\DeepSeekChat\`.
+- **Локальный счётчик Tavily**, проверка баланса DeepSeek, drag-and-drop файлов с OCR картинок (Tesseract.js).
+
+### Установка
+
+**Installer**: скачать `DeepSeekChat-Setup.exe` и запустить. Программа ставится в `Program Files`, данные хранятся в `%LocalAppData%\DeepSeekChat\`.
+
+**Portable**: скачать `DeepSeekChat-portable.zip`, распаковать в любую папку, запустить `DeepSeekChat.Desktop.exe`. Все данные (БД, логи, WebView2-профиль, настройки) лягут в подпапку `data/` рядом с `.exe`.
+
+### Требования
+
+- Windows 10 / 11.
+- WebView2 Runtime — обычно уже стоит в системе; если нет, установщик WebView2 от Microsoft бесплатный.
+
+### Первый запуск
+
+1. Открыть **Настройки → Подключение**, вставить ключ DeepSeek API.
+2. (Опционально) Вставить ключ Tavily и включить веб-поиск.
+3. Создать чат, при необходимости задать рабочую директорию (кнопка «+» вверху).
+
+### Сборка из исходников
+
+Нужен **.NET 9 SDK**.
+
+```powershell
+dotnet build
+dotnet run --project DeepSeekChat.Desktop
+```
+
+### Структура решения
+
+- `DeepSeekChat/` — ASP.NET Core веб-приложение (бэкенд + UI в `wwwroot/`).
+- `DeepSeekChat.Desktop/` — WPF-обёртка, хостит сервер и WebView2.
+
+---
+
+## English
+
+### About
+
+DeepSeekChat is a Windows desktop client for the DeepSeek API. A WPF window hosts a local ASP.NET Core server inside WebView2. All chat history and settings live in a local SQLite database — nothing is uploaded anywhere except the actual requests to the DeepSeek API (and to Tavily if web search is enabled).
+
+### Features
+
+- **Modes**: Chat / Code / Custom — each with its own system prompt, temperature, top_p, max_tokens, penalties. Plus a common system prompt applied on top of every mode.
+- **Thinking mode** (DeepSeek `reasoning_effort: high/max`).
+- **Tools**: read/write/edit files, list_dir, fetch_url, PowerShell, Tavily web search, context attachments.
+- **Per-chat working directory** — all file operations are scoped to it (protects the app install).
+- **Protected paths** — globally configured, the model can't modify or delete them.
+- **History compaction** from the header: keeps the last N tool calls, drops the rest.
+- **Chat export / import** as Markdown with frontmatter (format v3 preserves the last 25 tool calls so the model still sees its tool context after re-import).
+- **Themes**: light / dark, choice is remembered.
+- **Fullscreen**: `Ctrl + D`.
+- **Portable mode**: if a `data/` folder sits next to the `.exe`, everything is stored there; otherwise in `%LocalAppData%\DeepSeekChat\`.
+- **Local Tavily usage counter**, DeepSeek balance check, drag-and-drop with image OCR (Tesseract.js).
+
+### Install
+
+**Installer**: download `DeepSeekChat-Setup.exe` and run it. App goes to `Program Files`, data lives in `%LocalAppData%\DeepSeekChat\`.
+
+**Portable**: download `DeepSeekChat-portable.zip`, unpack anywhere, run `DeepSeekChat.Desktop.exe`. All data (DB, logs, WebView2 profile, settings) goes into a `data/` subfolder next to the `.exe`.
+
+### Requirements
+
+- Windows 10 / 11.
+- WebView2 Runtime — usually preinstalled; otherwise Microsoft's free runtime installer.
+
+### First run
+
+1. Open **Settings → Connection**, paste your DeepSeek API key.
+2. (Optional) Paste your Tavily key and enable web search.
+3. Create a chat, optionally set a working directory (the `+` button at the top).
+
+### Build from source
+
+Requires **.NET 9 SDK**.
+
+```powershell
+dotnet build
+dotnet run --project DeepSeekChat.Desktop
+```
+
+### Solution layout
+
+- `DeepSeekChat/` — ASP.NET Core web app (backend + UI in `wwwroot/`).
+- `DeepSeekChat.Desktop/` — WPF shell that hosts the server and WebView2.

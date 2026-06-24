@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <AssemblyName>DeepSeekChat.Desktop</AssemblyName>
+    <RootNamespace>DeepSeekChat.Desktop</RootNamespace>
+    <ApplicationIcon>..\DeepSeekChat\Resources\icon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- Без этого пакета Properties.Settings.Default.Save() кидает PlatformNotSupportedException
+         на .NET 5+. Стандартный WPF-механизм, но в SDK-style проектах подтягивается отдельно. -->
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeepSeekChat\DeepSeekChat.csproj" />
+  </ItemGroup>
+
+  <!-- Стандартная схема WPF Settings: VS designer хранит описание в .settings и
+       генерит .Designer.cs. AutoGen/DependentUpon — чтобы IDE правильно показывал «table»
+       (Project Properties → Settings) и не «выбрасывал» наш .Designer.cs при сохранении. -->
+  <ItemGroup>
+    <None Update="Properties\Settings.settings">
+      <Generator>SettingsSingleFileGenerator</Generator>
+      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
+    </None>
+    <Compile Update="Properties\Settings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Settings.settings</DependentUpon>
+      <DesignTimeSharedInput>True</DesignTimeSharedInput>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Иконка приложения: один файл-источник в DeepSeekChat\Resources, отсюда — два слепка:
+       (1) wwwroot\favicon.ico — Chrome подхватывает как иконку вкладки;
+       (2) Resources\icon.ico как WPF Resource — для Image-логотипа в шапке и Window.Icon. -->
+  <ItemGroup>
+    <Resource Include="..\DeepSeekChat\Resources\icon.ico" Link="Resources\icon.ico" />
+  </ItemGroup>
+
+  <!-- wwwroot принадлежит DeepSeekChat — линкуем сюда, чтобы Kestrel внутри Desktop-процесса
+       нашёл статику (AppContext.BaseDirectory = bin Desktop'а, а не DeepSeekChat). -->
+  <ItemGroup>
+    <Content Include="..\DeepSeekChat\wwwroot\**\*.*"
+             Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\DeepSeekChat\Resources\icon.ico"
+             Link="wwwroot\favicon.ico"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,8 @@
+{
+  "_comment": "Это шаблон. Скопируй в appsettings.Local.json (он gitignored) и при необходимости заполни. Файл опциональный — приложение запустится и без него. API-ключ DeepSeek сюда НЕ кладём: он хранится в БД (chats.db) и вводится через UI: Настройки → Подключение → API Key.",
+  "DeepSeek": {
+    "BaseUrl": "https://api.deepseek.com",
+    "Models": [ "deepseek-v4-flash", "deepseek-v4-pro" ]
+  },
+  "App": {}
+}

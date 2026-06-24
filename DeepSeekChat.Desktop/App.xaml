@@ -1,0 +1,19 @@
+<Application x:Class="DeepSeekChat.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Первым идёт активная тема (Dark при старте) — её ключи разрешают DynamicResource
+                     ссылки в WindowButtonStyles и MainWindow. App.xaml.cs.ApplyTheme подменяет
+                     этот словарь при пересмене темы в WebView2 (через chrome.webview.postMessage). -->
+                <ResourceDictionary Source="Styles/Theme.Dark.xaml"/>
+                <ResourceDictionary Source="Styles/WindowButtonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Синяя рамка окна — одинаковая для обеих тем (берём цвет основного primary
+                 из веба: var accent-primary = #0d6efd, тот же, что у кнопок «Применить»). -->
+            <SolidColorBrush x:Key="WindowBorderBrush" Color="#0D6EFD"/>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

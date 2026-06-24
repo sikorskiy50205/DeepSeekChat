@@ -1,0 +1,92 @@
+<Window x:Class="DeepSeekChat.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:local="clr-namespace:DeepSeekChat.Desktop"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        Title="DeepSeek Chat"
+        Icon="/Resources/icon.ico"
+        Height="900" Width="1300" MinWidth="900" MinHeight="500"
+        WindowStartupLocation="CenterScreen"
+        Background="Transparent"
+        AllowsTransparency="True">
+
+    <Window.InputBindings>
+        <KeyBinding Key="D" Modifiers="Ctrl" Command="{x:Static local:MainWindow.CtrlDCommand}"/>
+    </Window.InputBindings>
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="32"
+                            ResizeBorderThickness="6"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Border x:Name="MainBorder"
+            Background="{DynamicResource WindowBackground}"
+            Margin="0,0,0,0"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="0.7"
+            Padding="3, 1, 3, 3"
+            CornerRadius="6">
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Name="TitleRow" Height="32"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- ========== Кастомный заголовок ========== -->
+            <Grid x:Name="TitleBarGrid"
+                  Grid.Row="0"
+                  Background="{DynamicResource TitleBarBackground}"
+                  MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Логотип + название.
+                     IsHitTestVisible="False" на всех элементах — чтобы тянуть окно за шапку,
+                     не цепляясь за иконку/текст (WindowChrome обрабатывает MouseLeftButton). -->
+                <StackPanel Margin="10,0,0,0"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            IsHitTestVisible="False">
+                    <Image Source="/Resources/icon.ico"
+                           Width="16" Height="16"
+                           Margin="0,0,8,0"
+                           VerticalAlignment="Center"/>
+                    <TextBlock Text="DeepSeek Chat"
+                               Foreground="{DynamicResource TitleBarForeground}"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"/>
+                </StackPanel>
+
+                <!-- Кнопки управления окном -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="MinButton"
+                            Style="{StaticResource MinimizeButtonStyle}"
+                            Click="MinimizeClick"/>
+                    <Button x:Name="MaxRestoreButton"
+                            Style="{StaticResource MaximizeButtonStyle}"
+                            Click="MaximizeRestoreClick"/>
+                    <Button Style="{StaticResource CloseButtonStyleFinal}"
+                            Click="CloseClick"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ========== Основное содержимое ========== -->
+            <Grid Grid.Row="1" Background="{DynamicResource WindowBackground}">
+                <!-- DefaultBackgroundColor — цвет, который контрол держит ДО первого paint'а
+                     страницы. Совпадает с CSS-переменной bg-main тёмной темы (#1E1E1E,
+                     см. style.css), чтобы переход к чату был незаметным. Для светлой темы
+                     MainWindow.OnLoaded переписывает это значение на #F2F2F2 ещё до Navigate. -->
+                <wv2:WebView2 x:Name="Web" DefaultBackgroundColor="#FF1E1E1E"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
