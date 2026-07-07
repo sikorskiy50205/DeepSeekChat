@@ -16,6 +16,14 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />
     <PackageReference Include="Serilog.AspNetCore" Version="8.0.3" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+
+    <!-- Извлечение текста из прикреплённых Office/PDF файлов (см. AttachmentExtractor).
+         Все три пакета — чистый C#/managed, кроме PDFtoImage, который тащит PDFium (нативная dll).
+         Лицензии: DocumentFormat.OpenXml — MIT, ClosedXML — MIT, PdfPig — Apache 2.0, PDFtoImage — MIT. -->
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.1" />
+    <PackageReference Include="ClosedXML" Version="0.104.2" />
+    <PackageReference Include="PdfPig" Version="0.1.9" />
+    <PackageReference Include="PDFtoImage" Version="5.1.0" />
   </ItemGroup>
 
   <!-- Web SDK по умолчанию копирует wwwroot/ только при publish. Нам нужно, чтобы запуск

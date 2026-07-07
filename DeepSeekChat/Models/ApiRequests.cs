@@ -13,4 +13,6 @@ public record PowershellSettingsRequest(bool? Enabled);
 
 public record ConfirmRequest(string? Id, bool Approved);
 
+public record AnswerRequest(string? Id, List<string?>? Answers);
+
 public record TavilySettingsRequest(bool? Enabled, string? ApiKey, bool? Advanced);

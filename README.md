@@ -6,8 +6,8 @@
 
 ## Скачать / Download
 
-- **Installer (.exe):** [DeepSeekChat-Setup.exe](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Setup-1.0.0.exe)
-- **Portable (.zip):** [DeepSeekChat-Portable.zip](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Portable-1.0.0.zip)
+- **Installer (.exe):** [DeepSeekChat-Setup.exe](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Setup-1.1.0.exe)
+- **Portable (.zip):** [DeepSeekChat-Portable.zip](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Portable-1.1.0.zip)
 - **YouTube:** [Нейросеть AI DeepSeek для работы и дома](https://youtu.be/zaieSM1iryM)
 
 ---
@@ -31,6 +31,18 @@ DeepSeekChat — десктоп-клиент DeepSeek для Windows. Под к�
 - **Полноэкранный режим**: `Ctrl + D`.
 - **Portable-режим**: если рядом с `.exe` положить папку `data/`, всё хранится в ней; иначе — в `%LocalAppData%\DeepSeekChat\`.
 - **Локальный счётчик Tavily**, проверка баланса DeepSeek, drag-and-drop файлов с OCR картинок (Tesseract.js).
+
+### Новое
+
+- **Режим Plan** — перед выполнением задачи модель в три этапа уточняет детали → строит план → выполняет. Вместо того чтобы угадывать недостающие данные, она задаёт вопросы через новый инструмент `ask_user` (варианты ответов, опциональный свободный ввод, таймаут ожидания — по образцу подтверждения PowerShell-команд).
+- **Работа с документами Word / Excel / PDF**:
+  - модель может создавать `.docx` и `.xlsx`, читать текст из PDF (включая распознавание через перевод страниц в картинки);
+  - модель может читать существующие `.docx`/`.xlsx`/`.pdf` файлы прямо из рабочей директории чата;
+  - настраиваемое оформление создаваемых docx-документов: шрифт, размер текста, межстрочный интервал, выравнивание по ширине, отступ красной строки, размер и ориентация страницы, поля (раздельно сверху/снизу/слева/справа);
+  - в контенте понимается Markdown: заголовки, маркированные/нумерованные списки (включая вложенность), таблицы, жирный/курсив;
+  - новое окно **Настройки → Документ Word** с описанием всех параметров создания документа.
+- **Индикатор режима** над полем ввода — плашка показывает, каким режимом обработки (Thinking/high, Chat/Code и т.п.), какой моделью и с каким текущим % сжатия истории будет обработано следующее сообщение.
+- **Модель знает текущую дату** — в системный промпт добавлен блок с актуальными датой и временем.
 
 ### Установка
 
@@ -90,6 +102,18 @@ DeepSeekChat is a Windows desktop client for the DeepSeek API. A WPF window host
 - **Fullscreen**: `Ctrl + D`.
 - **Portable mode**: if a `data/` folder sits next to the `.exe`, everything is stored there; otherwise in `%LocalAppData%\DeepSeekChat\`.
 - **Local Tavily usage counter**, DeepSeek balance check, drag-and-drop with image OCR (Tesseract.js).
+
+### What's new
+
+- **Plan mode** — before executing a task, the model clarifies details → builds a plan → executes, in three stages. Instead of guessing missing details, it asks questions via a new `ask_user` tool (answer options, optional free-text input, a response timeout — modeled after the PowerShell command confirmation prompt).
+- **Word / Excel / PDF document support**:
+  - the model can create `.docx` and `.xlsx` files, and read text from PDFs (including recognition by rendering pages as images);
+  - the model can read existing `.docx`/`.xlsx`/`.pdf` files directly from the chat's working directory;
+  - configurable formatting for generated docx documents: font, text size, line spacing, justified alignment, first-line indent, page size and orientation, margins (top/bottom/left/right set independently);
+  - Markdown is understood in content: headings, bulleted/numbered lists (including nesting), tables, bold/italic;
+  - a new **Settings → Word Document** window describing all document-creation parameters.
+- **Mode indicator** above the input field — a badge shows which processing mode (Thinking/high, Chat/Code, etc.), which model, and what current history-compaction % will be used for the next message.
+- **The model knows the current date** — the system prompt now includes a block with the current date and time.
 
 ### Install
 

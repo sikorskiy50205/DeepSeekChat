@@ -13,7 +13,12 @@ namespace DeepSeekChat.Services;
 public class FileTools
 {
     private readonly LimitsProvider _limits;
-    public FileTools(LimitsProvider limits) { _limits = limits; }
+    private readonly AttachmentExtractor _extractor;
+    public FileTools(LimitsProvider limits, AttachmentExtractor extractor)
+    {
+        _limits = limits;
+        _extractor = extractor;
+    }
 
     // Лимиты берутся из LimitsProvider (настройки) — меняются без перезапуска.
     private long MaxReadBytes        => _limits.FileMaxReadBytes;
@@ -113,7 +118,9 @@ public class FileTools
             Function = new ToolFunctionDef
             {
                 Name = "read_file",
-                Description = "Читает содержимое текстового файла из рабочей директории проекта.",
+                Description = "Читает содержимое текстового файла из рабочей директории проекта. " +
+                              "Также понимает .docx, .xlsx и .pdf — извлекает из них текст автоматически " +
+                              "(для отсканированных PDF без текстового слоя текст недоступен).",
                 Parameters = new
                 {
                     type = "object",
@@ -383,14 +390,20 @@ public class FileTools
         if (!File.Exists(full))
             return $"Ошибка: файл не найден: {relative}";
 
+        var isOfficeOrPdf = AttachmentExtractor.IsSupported(full);
+        var limit = isOfficeOrPdf ? AttachmentExtractor.MaxInputBytes : MaxReadBytes;
+
         var info = new FileInfo(full);
-        if (info.Length > MaxReadBytes)
+        if (info.Length > limit)
         {
             Log.Warning(
                 "[limit-hit] read_file: файл превышает лимит {Limit} байт (фактически {Actual}). limit=file_max_read_bytes, path={Path}",
-                MaxReadBytes, info.Length, relative);
-            return $"Ошибка: файл слишком большой ({info.Length} байт), лимит {MaxReadBytes} байт.";
+                limit, info.Length, relative);
+            return $"Ошибка: файл слишком большой ({info.Length} байт), лимит {limit} байт.";
         }
+
+        if (isOfficeOrPdf)
+            return ReadOfficeOrPdf(full, relative!);
 
         try
         {
@@ -400,6 +413,26 @@ public class FileTools
         {
             return "Ошибка чтения файла: " + e.Message;
         }
+    }
+
+    private string ReadOfficeOrPdf(string full, string relative)
+    {
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(full); }
+        catch (Exception e) { return "Ошибка чтения файла: " + e.Message; }
+
+        var result = _extractor.Extract(Path.GetFileName(full), bytes);
+        return result.Kind switch
+        {
+            AttachmentExtractor.ExtractKind.Text =>
+                Truncate(result.Text ?? "", "read_file", relative),
+            AttachmentExtractor.ExtractKind.PdfImages =>
+                $"Файл \"{relative}\" — отсканированный PDF без текстового слоя ({result.PageCount} стр.). " +
+                "read_file не выполняет OCR: прикрепи файл в чат, чтобы распознать текст на клиенте.",
+            AttachmentExtractor.ExtractKind.Error =>
+                $"Ошибка чтения \"{relative}\": {result.Error}",
+            _ => $"Ошибка: формат файла \"{relative}\" не поддерживается."
+        };
     }
 
     public string WriteFile(string workingDir, string? relative, string? content)
@@ -676,7 +709,8 @@ public class FileTools
         => Path.GetRelativePath(root, full).Replace('\\', '/');
 
     // Резолвит относительный путь внутри рабочей директории, отклоняя побеги.
-    private static bool TryResolve(string workingDir, string? relative, out string fullPath, out string error)
+    // internal — чтобы DocumentGenerator переиспользовал ту же защиту путей без копипасты.
+    internal static bool TryResolve(string workingDir, string? relative, out string fullPath, out string error)
     {
         fullPath = "";
         error = "";

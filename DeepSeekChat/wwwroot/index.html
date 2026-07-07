@@ -107,6 +107,7 @@
         <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-custom" style="min-width: 100px;">
           <li><a class="dropdown-item active" href="#" data-mode="chat">Chat</a></li>
           <li><a class="dropdown-item" href="#" data-mode="code">Code</a></li>
+          <li><a class="dropdown-item" href="#" data-mode="plan">Plan</a></li>
           <li><a class="dropdown-item" href="#" data-mode="custom">Custom</a></li>
         </ul>
       </div>
@@ -202,6 +203,7 @@
           <a class="settings-nav-item" data-section="powershell">PowerShell</a>
           <a class="settings-nav-item" data-section="import">Импорт</a>
           <a class="settings-nav-item" data-section="balance">Баланс</a>
+          <a class="settings-nav-item" data-section="word-doc">Документ Word</a>
           <a class="settings-nav-item" data-section="about">О программе</a>
         </nav>
 
@@ -292,6 +294,7 @@
             <div class="behavior-tabs">
               <button class="behavior-tab active" data-behavior="chat">Chat</button>
               <button class="behavior-tab" data-behavior="code">Code</button>
+              <button class="behavior-tab" data-behavior="plan">Plan</button>
               <button class="behavior-tab" data-behavior="custom">Custom</button>
             </div>
 
@@ -382,6 +385,52 @@
                 <div class="d-flex align-items-center gap-2">
                   <input type="range" class="form-range flex-grow-1" id="behCodeFrequencyPenalty" min="-2" max="2" step="0.1" value="0.0">
                   <span class="range-value" id="behCodeFrequencyPenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за повторения. Положительные значения снижают дословные повторы.</p>
+              </div>
+            </div>
+
+            <!-- Plan -->
+            <div class="behavior-panel" id="behavior-plan">
+              <div class="mb-3">
+                <label class="form-label text-light small">Системный промпт</label>
+                <textarea class="form-control form-control-sm search-input" id="behPlanPrompt" rows="3" placeholder="Системный промпт для Plan-режима..."></textarea>
+                <p class="settings-desc">Инструктирует модель работать в три этапа (уточнение → план → выполнение). В этом режиме доступен инструмент <code>ask_user</code> — модель задаёт уточняющие вопросы с вариантами ответов.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Temperature (0–2)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behPlanTemperature" min="0" max="2" step="0.1" value="0.3">
+                  <span class="range-value" id="behPlanTemperatureVal">0.3</span>
+                </div>
+                <p class="settings-desc">Для планирования рекомендуется 0.2–0.4: план структурирован, но модель формулирует разные варианты в <code>options[]</code>. По умолчанию: 0.3.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Top P (0–1)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behPlanTopP" min="0" max="1" step="0.1" value="1.0">
+                  <span class="range-value" id="behPlanTopPVal">1.0</span>
+                </div>
+                <p class="settings-desc">Nucleus sampling: модель выбирает из токенов, чья совокупная вероятность ≥ Top P. 1 — отключено.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Max Tokens (1–65536)</label>
+                <input type="number" class="form-control form-control-sm search-input" id="behPlanMaxTokens" min="1" max="65536" placeholder="16384">
+                <p class="settings-desc">Максимальное число токенов в ответе. Ограничивает длину вывода. По умолчанию: 16384.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Presence Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behPlanPresencePenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behPlanPresencePenaltyVal">0.0</span>
+                </div>
+                <p class="settings-desc">Штраф за новые темы. Положительные значения поощряют модель говорить о новом.</p>
+              </div>
+              <div class="mb-3">
+                <label class="form-label text-light small">Frequency Penalty (−2.0 до 2.0)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="range" class="form-range flex-grow-1" id="behPlanFrequencyPenalty" min="-2" max="2" step="0.1" value="0.0">
+                  <span class="range-value" id="behPlanFrequencyPenaltyVal">0.0</span>
                 </div>
                 <p class="settings-desc">Штраф за повторения. Положительные значения снижают дословные повторы.</p>
               </div>
@@ -895,6 +944,58 @@
               </button>
             </div>
           </div>
+          <div class="settings-section" id="section-word-doc">
+            <h4>Документ Word</h4>
+
+            <h5 class="settings-subsection-title">Создание документа Word</h5>
+            <p class="settings-desc">
+              Параметры оформления, которые можно передать в запросе при создании .docx-файла
+              (инструмент <code>create_docx</code>) — модель подхватит их из текста запроса.
+            </p>
+
+            <table class="docref-table">
+              <colgroup>
+                <col style="width: 22%;">
+                <col style="width: 34%;">
+                <col style="width: 22%;">
+                <col style="width: 22%;">
+              </colgroup>
+              <thead>
+                <tr><th>Параметр</th><th>Что задаёт</th><th>Диапазон</th><th>По умолчанию</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>font</code></td><td>шрифт всего документа</td><td>любое имя (напр. Times New Roman)</td><td>Calibri</td></tr>
+                <tr><td><code>font_size</code></td><td>размер основного текста, пункты</td><td>6–72</td><td>11</td></tr>
+                <tr><td><code>line_spacing</code></td><td>межстрочный интервал</td><td>0.8–3.0</td><td>1.15</td></tr>
+                <tr><td><code>justify</code></td><td>выравнивание обычных абзацев по ширине</td><td>true/false</td><td>false (по левому краю)</td></tr>
+                <tr><td><code>first_line_indent</code></td><td>отступ красной строки</td><td>0–5 см</td><td>0 (нет)</td></tr>
+                <tr><td><code>page_size</code></td><td>размер страницы</td><td>A4 / Letter</td><td>A4</td></tr>
+                <tr><td><code>orientation</code></td><td>ориентация страницы</td><td>portrait / landscape</td><td>portrait</td></tr>
+                <tr><td><code>margin_top_cm</code></td><td>верхнее поле страницы</td><td>0–10 см</td><td>2.54 см</td></tr>
+                <tr><td><code>margin_bottom_cm</code></td><td>нижнее поле страницы</td><td>0–10 см</td><td>2.54 см</td></tr>
+                <tr><td><code>margin_left_cm</code></td><td>левое поле страницы</td><td>0–10 см</td><td>2.54 см</td></tr>
+                <tr><td><code>margin_right_cm</code></td><td>правое поле страницы</td><td>0–10 см</td><td>2.54 см</td></tr>
+              </tbody>
+            </table>
+            <p class="settings-desc">
+              Заголовки (Heading1..6) масштабируются автоматически относительно <code>font_size</code>,
+              отдельно их не задать.
+            </p>
+
+            <hr class="settings-sep">
+            <h5 class="settings-subsection-title">Markdown-разметка в содержимом</h5>
+            <p class="settings-desc">Что понимает сама разметка в тексте документа (<code>content</code>):</p>
+            <ul class="docref-list">
+              <li>заголовки <code># … ######</code></li>
+              <li>
+                маркированные (<code>-</code>, <code>*</code>) и нумерованные (<code>1.</code>, <code>1)</code>) списки,
+                включая вложенность через отступ (2 пробела = 1 уровень, до 9 уровней) — уровень пункта потом
+                можно менять клавишами Tab/Shift+Tab прямо в готовом документе в Word
+              </li>
+              <li>таблицы <code>| a | b |</code></li>
+              <li>жирный (<code>**текст**</code>) и курсив (<code>*текст*</code>)</li>
+            </ul>
+          </div>
           <div class="settings-section" id="section-about">
             <h4>О программе</h4>
 
@@ -947,6 +1048,9 @@
 
       <!-- Нижняя зона ввода: прикреплённые файлы + панель ввода (drop-цель) -->
       <div class="chat-input-zone" id="chatInputZone">
+        <!-- Плашка-дубликат текущих настроек обработки сообщения (Thinking, модель, режим, %).
+             Позиционируется абсолютно над полем ввода справа, обновляется из состояния шапки. -->
+        <div class="chat-mode-summary" id="chatModeSummary" aria-hidden="true"></div>
         <div class="chat-attachments" id="chatAttachments" style="display: none;"></div>
         <div class="bottom-input-bar" id="chatBottomBar">
           <textarea id="chatTextarea" rows="1" class="form-control form-control-sm search-input chat-textarea" placeholder="Введите запрос..."></textarea>
@@ -1043,6 +1147,55 @@
 
       // При изменении чекбокса
       thinkingCheck.addEventListener('change', updateRadios);
+    })();
+
+    // ===== Плашка-дубликат настроек обработки сообщения над полем ввода =====
+    // Показывает: [Thinking + <effort>]  <модель>  <режим>  <N%>
+    // Thinking-часть появляется только если включен соответствующий чекбокс в шапке.
+    // Источники состояния — те же элементы шапки; синхронизация через change-события
+    // (для чекбокса/радио) и MutationObserver (для dropdown-label'ов и sizeIndicator).
+    (function() {
+      var badge = document.getElementById('chatModeSummary');
+      if (!badge) return;
+
+      var thinkingCheck = document.getElementById('thinkingCheck');
+      var radioHigh = document.getElementById('radioHigh');
+      var radioMax = document.getElementById('radioMax');
+      var modelLabel = document.querySelector('#modelDropdown .dropdown-label');
+      var modeLabel = document.querySelector('#modeDropdown .dropdown-label');
+      var sizeIndicator = document.getElementById('sizeIndicator');
+
+      function refresh() {
+        var parts = [];
+        if (thinkingCheck && thinkingCheck.checked) {
+          var effort = (radioMax && radioMax.checked) ? 'max' : 'high';
+          parts.push('Thinking + ' + effort);
+        }
+        if (modelLabel) parts.push((modelLabel.textContent || '').trim());
+        if (modeLabel) parts.push((modeLabel.textContent || '').trim());
+        if (sizeIndicator) parts.push((sizeIndicator.textContent || '').trim());
+        // По два пробела между понятиями (см. white-space: pre в CSS).
+        badge.textContent = parts.join('  ');
+      }
+
+      if (thinkingCheck) thinkingCheck.addEventListener('change', refresh);
+      if (radioHigh) radioHigh.addEventListener('change', refresh);
+      if (radioMax) radioMax.addEventListener('change', refresh);
+
+      // Клики по пунктам меню меняют .dropdown-label синхронно в отдельном handler'е выше,
+      // а sizeIndicator обновляется из chat.js. Не завязываемся на порядок обработчиков —
+      // ловим факт изменения через MutationObserver.
+      function observe(el) {
+        if (!el) return;
+        new MutationObserver(refresh).observe(el, {
+          childList: true, characterData: true, subtree: true
+        });
+      }
+      observe(modelLabel);
+      observe(modeLabel);
+      observe(sizeIndicator);
+
+      refresh();
     })();
 
     // ===== Авторасширение textarea в нижней панели =====
@@ -1190,6 +1343,7 @@
 
             if (data.behavior.chat) fillMode(data.behavior.chat, 'Chat');
             if (data.behavior.code) fillMode(data.behavior.code, 'Code');
+            if (data.behavior.plan) fillMode(data.behavior.plan, 'Plan');
             if (data.behavior.custom) fillMode(data.behavior.custom, 'Custom');
 
             var commonEl = document.getElementById('behCommonPrompt');

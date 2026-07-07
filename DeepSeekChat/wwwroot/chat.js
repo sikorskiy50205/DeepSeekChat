@@ -608,7 +608,9 @@
     edit_file: 'Редактирую файл', delete_file: 'Удаляю файл', rename: 'Переименовываю',
     search_text: 'Ищу в файлах', find_files: 'Ищу файлы', fetch_url: 'Читаю страницу',
     web_search: 'Ищу в интернете', list_context: 'Список контекста',
-    read_context: 'Читаю контекст', run_powershell: 'PowerShell'
+    read_context: 'Читаю контекст', run_powershell: 'PowerShell',
+    ask_user: 'Спрашиваю пользователя',
+    create_docx: 'Создаю Word', create_xlsx: 'Создаю Excel'
   };
 
   // Конструирует плашку статуса вызова инструмента (без вставки в DOM).
@@ -616,7 +618,8 @@
     var label = TOOL_LABELS[toolName] || toolName;
     pathArg = pathArg || '';
     if (!pathArg && toolName === 'list_dir') pathArg = '/';
-    var isModify = (toolName === 'write_file' || toolName === 'edit_file' || toolName === 'rename');
+    var isCreateDoc = (toolName === 'create_docx' || toolName === 'create_xlsx');
+    var isModify = (toolName === 'write_file' || toolName === 'edit_file' || toolName === 'rename' || isCreateDoc);
     var isDelete = (toolName === 'delete_file');
     var isSearch = (toolName === 'search_text' || toolName === 'find_files');
     var isWeb = (toolName === 'fetch_url' || toolName === 'web_search');
@@ -628,6 +631,8 @@
     var icon = document.createElement('i');
     icon.className = isDelete ? 'bi bi-trash'
                   : toolName === 'rename' ? 'bi bi-arrow-left-right'
+                  : toolName === 'create_docx' ? 'bi bi-file-earmark-word'
+                  : toolName === 'create_xlsx' ? 'bi bi-file-earmark-excel'
                   : isModify ? 'bi bi-pencil-square'
                   : isSearch ? 'bi bi-search'
                   : isWeb ? 'bi bi-globe'
@@ -757,6 +762,174 @@
     if (status === 'running') st.textContent = '⏳ Выполняется…';
     else if (status === 'done') { st.textContent = '✓ Выполнено'; el.classList.add('chat-confirm-done'); }
     else if (status === 'rejected') { st.textContent = '✗ Отклонено'; el.classList.add('chat-confirm-rejected'); }
+  }
+
+  // ===== Вопросы пользователю (инструмент ask_user, режим Plan) =====
+  // Структура: { id -> { el, questionCount, answers: [строка|null], sent } }.
+  // answers параллелен массиву questions[] от сервера. Отправляем на бэк, когда
+  // либо все обязательные вопросы получили ответ (нажата «Ответить»), либо
+  // пользователь нажал «Пропустить остальные».
+  var questionBlocks = {};
+
+  function addQuestionBlock(id, questions, turn) {
+    finalizeStreamingSegment(turn);
+
+    var el = document.createElement('div');
+    el.className = 'chat-question';
+
+    var head = document.createElement('div');
+    head.className = 'chat-question-head';
+    head.innerHTML = '<i class="bi bi-question-circle"></i> Модель просит уточнения'
+                   + (questions.length > 1 ? ' (' + questions.length + ')' : '');
+    el.appendChild(head);
+
+    var state = { el: el, questionCount: questions.length, answers: new Array(questions.length), sent: false };
+    questionBlocks[id] = state;
+
+    questions.forEach(function(q, idx) {
+      var item = document.createElement('div');
+      item.className = 'chat-question-item';
+
+      var qText = document.createElement('div');
+      qText.className = 'chat-question-text';
+      qText.textContent = (questions.length > 1 ? (idx + 1) + '. ' : '') + (q.question || '');
+      item.appendChild(qText);
+
+      var opts = document.createElement('div');
+      opts.className = 'chat-question-options';
+      (q.options || []).forEach(function(opt) {
+        var btn = document.createElement('button');
+        btn.className = 'chat-question-option';
+        btn.textContent = opt;
+        btn.addEventListener('click', function() {
+          selectOption(state, item, idx, opt);
+        });
+        opts.appendChild(btn);
+      });
+      item.appendChild(opts);
+
+      // Свободный текст — по умолчанию скрыт; показываем, если allow_free_text=true
+      // или пользователь кликнул «Свой ответ».
+      var freeWrap = document.createElement('div');
+      freeWrap.className = 'chat-question-free';
+      var freeInput = document.createElement('input');
+      freeInput.type = 'text';
+      freeInput.className = 'form-control form-control-sm';
+      freeInput.placeholder = 'Свой ответ…';
+      freeInput.addEventListener('input', function() {
+        setAnswer(state, item, idx, freeInput.value.trim() || null);
+      });
+      freeInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); trySubmit(id, false); }
+      });
+      freeWrap.appendChild(freeInput);
+      if (q.allow_free_text) freeWrap.classList.add('chat-question-free-visible');
+      else {
+        var toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'chat-question-free-toggle';
+        toggle.textContent = 'Свой ответ…';
+        toggle.addEventListener('click', function() {
+          freeWrap.classList.add('chat-question-free-visible');
+          toggle.remove();
+          freeInput.focus();
+        });
+        item.appendChild(toggle);
+      }
+      item.appendChild(freeWrap);
+
+      var chosen = document.createElement('div');
+      chosen.className = 'chat-question-chosen';
+      item.appendChild(chosen);
+
+      el.appendChild(item);
+    });
+
+    var actions = document.createElement('div');
+    actions.className = 'chat-question-actions';
+
+    var sendBtn = document.createElement('button');
+    sendBtn.className = 'btn btn-sm btn-primary';
+    sendBtn.textContent = 'Ответить';
+    sendBtn.disabled = true;
+    sendBtn.addEventListener('click', function() { trySubmit(id, false); });
+
+    var skipBtn = document.createElement('button');
+    skipBtn.className = 'btn btn-sm btn-outline-secondary';
+    skipBtn.textContent = questions.length > 1 ? 'Пропустить остальные' : 'Пропустить';
+    skipBtn.addEventListener('click', function() { trySubmit(id, true); });
+
+    actions.appendChild(sendBtn);
+    actions.appendChild(skipBtn);
+    el.appendChild(actions);
+
+    state.sendBtn = sendBtn;
+
+    var status = document.createElement('div');
+    status.className = 'chat-question-status';
+    el.appendChild(status);
+
+    turn.appendChild(el);
+    return el;
+  }
+
+  function selectOption(state, itemEl, idx, value) {
+    // Одна кнопка выбрана — подсвечиваем её, гасим предыдущий выбор.
+    itemEl.querySelectorAll('.chat-question-option').forEach(function(b) {
+      b.classList.toggle('chat-question-option-active', b.textContent === value);
+    });
+    // При выборе кнопки очищаем свободный ввод (одно из двух).
+    var free = itemEl.querySelector('.chat-question-free input');
+    if (free) free.value = '';
+    setAnswer(state, itemEl, idx, value);
+  }
+
+  function setAnswer(state, itemEl, idx, value) {
+    state.answers[idx] = value;
+    var chosen = itemEl.querySelector('.chat-question-chosen');
+    if (chosen) chosen.textContent = value ? ('→ ' + value) : '';
+    // Кнопка «Ответить» активна, когда есть ответ хотя бы на первый вопрос
+    // (модель разберётся, что часть — пропущено; полное «пропустить всё» — отдельная кнопка).
+    var anyAnswered = state.answers.some(function(a) { return a != null && a !== ''; });
+    if (state.sendBtn) state.sendBtn.disabled = !anyAnswered;
+  }
+
+  async function trySubmit(id, skipAll) {
+    var state = questionBlocks[id];
+    if (!state || state.sent) return;
+    state.sent = true;
+
+    var answers = skipAll
+      ? new Array(state.questionCount).fill(null)
+      : state.answers.slice();
+
+    // Блокируем все элементы плашки — визуально фиксируем отправленный выбор.
+    state.el.querySelectorAll('button, input').forEach(function(b) { b.disabled = true; });
+    var st = state.el.querySelector('.chat-question-status');
+    if (st) st.textContent = 'Отправлено…';
+
+    try {
+      await fetch('/api/chat/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id, answers: answers })
+      });
+    } catch (e) { /* бэк сам снимет по таймауту */ }
+  }
+
+  function updateQuestionStatus(id, status) {
+    var state = questionBlocks[id];
+    if (!state) return;
+    var st = state.el.querySelector('.chat-question-status');
+    if (!st) return;
+    if (status === 'answered') {
+      st.textContent = '✓ Ответы отправлены модели';
+      state.el.classList.add('chat-question-done');
+    } else if (status === 'timeout') {
+      st.textContent = '⌛ Время истекло — модель продолжит на дефолтах';
+      state.el.classList.add('chat-question-timeout');
+      state.el.querySelectorAll('button, input').forEach(function(b) { b.disabled = true; });
+    }
   }
 
   // ===== Список чатов =====
@@ -1275,6 +1448,20 @@
     return /\.(png|jpe?g|gif|bmp|webp)$/i.test(file.name || '');
   }
 
+  // Office/PDF — бинарник, читать как текст FileReader'ом нельзя. Такие файлы уходят
+  // на серверный распаковщик /api/context/extract; там DocumentFormat.OpenXml / ClosedXML /
+  // PdfPig достают текст, а сканированный PDF растрируется через PDFtoImage и приходит
+  // обратно в виде картинок страниц — их прогоняем через тот же Tesseract.js, что и
+  // обычные скриншоты, объединяя результат в один .ocr.txt.
+  function isServerExtractableFile(file) {
+    if (!file) return false;
+    return /\.(docx|xlsx|pdf)$/i.test(file.name || '');
+  }
+  // Отдельный потолок для бинарных вложений: docx/xlsx/pdf крупнее текстовых —
+  // держим ниже серверного лимита AttachmentExtractor.MaxInputBytes (25 МБ),
+  // иначе клиент получит 400 после долгой загрузки.
+  var SERVER_EXTRACT_MAX_BYTES = 25 * 1024 * 1024;
+
   function findAttachmentByName(name) {
     for (var i = 0; i < pendingAttachments.length; i++) {
       if (pendingAttachments[i].name === name) return i;
@@ -1341,10 +1528,134 @@
     }
   }
 
-  // Есть ли вложения, по которым ещё идёт распознавание (Send блокируется).
+  // Обработка docx/xlsx/pdf: шлём бинарь на сервер, там либо готовый текст, либо
+  // (для сканированного PDF) массив картинок страниц, которые дальше уходят в Tesseract.js.
+  function addServerExtractFile(file) {
+    // Итоговое имя в папке контекста: <file>.txt (для сканированного PDF — переименуем в .ocr.txt позже).
+    var targetName = file.name + '.txt';
+    var entry = {
+      name: targetName,
+      content: '',
+      status: 'extract-progress',
+      progress: 0,
+      sourceName: file.name
+    };
+    var existingIdx = findAttachmentByName(targetName);
+    if (existingIdx >= 0) pendingAttachments[existingIdx] = entry;
+    else pendingAttachments.push(entry);
+    // Убираем возможный старый OCR-вариант того же файла (если пользователь до этого
+    // ронял тот же PDF и он ушёл через сканированный путь).
+    var ocrIdx = findAttachmentByName(file.name + '.ocr.txt');
+    if (ocrIdx >= 0) pendingAttachments.splice(ocrIdx, 1);
+    renderAttachments();
+    runServerExtract(file, entry).then(function() { renderAttachments(); });
+  }
+
+  async function runServerExtract(file, entry) {
+    try {
+      var form = new FormData();
+      form.append('file', file, file.name);
+      var resp = await fetch('/api/context/extract', { method: 'POST', body: form });
+      if (!resp.ok) {
+        var err = await resp.json().catch(function() { return {}; });
+        entry.status = 'extract-error';
+        entry.error = err.error || ('HTTP ' + resp.status);
+        return;
+      }
+      var data = await resp.json();
+
+      if (data.kind === 'text') {
+        var header =
+          '[Извлечено из «' + file.name + '» серверным распаковщиком' +
+          (/\.pdf$/i.test(file.name) ? ' (встроенный текстовый слой PDF)' : '') + ']\n' +
+          '[Форматирование могло упроститься — таблицы, стили, сложная разметка не сохраняются]\n\n';
+        var text = String(data.content || '');
+        entry.content = header + text;
+        entry.charCount = text.length;
+        entry.status = 'extract-done';
+        return;
+      }
+
+      if (data.kind === 'pdf-images') {
+        // Сканированный PDF — переименовываем целевой файл в .ocr.txt (сигнал модели о шумности),
+        // прогоняем страницы через уже настроенный Tesseract.js.
+        var oldName = entry.name;
+        entry.name = file.name + '.ocr.txt';
+        // Дедуп: если такое имя уже занято прошлым запуском — заменяем его нашей entry.
+        var existingOcr = findAttachmentByName(entry.name);
+        if (existingOcr >= 0 && pendingAttachments[existingOcr] !== entry) {
+          pendingAttachments[existingOcr] = entry;
+          // и убираем прежний placeholder с именем .txt
+          var oldIdx = findAttachmentByName(oldName);
+          if (oldIdx >= 0 && pendingAttachments[oldIdx] !== entry)
+            pendingAttachments.splice(oldIdx, 1);
+        }
+        entry.status = 'ocr-progress';
+        entry.progress = 0;
+        renderAttachments();
+
+        if (typeof Tesseract === 'undefined') {
+          entry.status = 'ocr-error';
+          entry.error = 'Tesseract.js не загрузился — проверь соединение с CDN.';
+          return;
+        }
+        var pages = Array.isArray(data.pages) ? data.pages : [];
+        if (pages.length === 0) {
+          entry.status = 'ocr-empty';
+          entry.content =
+            '[Сканированный PDF «' + file.name + '»: сервер не смог растрировать страницы]\n\n' +
+            '(текст не найден)';
+          return;
+        }
+        var langs = currentOcrLangs();
+        var langsStr = langs.join('+');
+        var pageTexts = [];
+        for (var i = 0; i < pages.length; i++) {
+          try {
+            var result = await Tesseract.recognize(pages[i], langsStr, {
+              logger: function(m) {
+                // Прогресс считаем как (готовые страницы + прогресс текущей) / всего.
+                if (m && m.status === 'recognizing text') {
+                  var perPage = (m.progress || 0);
+                  entry.progress = Math.round(((i + perPage) / pages.length) * 100);
+                  renderAttachments();
+                }
+              }
+            });
+            var t = ((result && result.data && result.data.text) || '').trim();
+            pageTexts.push('--- Страница ' + (i + 1) + ' ---\n' + (t || '(пусто)'));
+          } catch (e) {
+            pageTexts.push('--- Страница ' + (i + 1) + ' ---\n(ошибка OCR: ' + ((e && e.message) || e) + ')');
+          }
+        }
+        var joined = pageTexts.join('\n\n').trim();
+        var pageCount = data.pageCount || pages.length;
+        var truncatedNote = (pageCount > pages.length)
+          ? '[Внимание: в PDF ' + pageCount + ' страниц, распознаны только первые ' + pages.length + ' — увеличь MaxPdfPagesForOcr в AttachmentExtractor, если нужно больше]\n'
+          : '';
+        var ocrHeader =
+          '[Сканированный PDF «' + file.name + '» — растрирован сервером, распознан клиентом через OCR, языки: ' + langsStr + ', страниц: ' + pages.length + ']\n' +
+          '[Распознавание автоматическое — возможны ошибки в незнакомых словах, числах, спецсимволах]\n' +
+          truncatedNote + '\n';
+        entry.content = ocrHeader + (joined || '(текст не найден)');
+        entry.charCount = joined.length;
+        entry.status = joined ? 'ocr-done' : 'ocr-empty';
+        return;
+      }
+
+      entry.status = 'extract-error';
+      entry.error = 'Неизвестный ответ сервера: kind=' + (data.kind || '?');
+    } catch (e) {
+      entry.status = 'extract-error';
+      entry.error = (e && e.message) || String(e);
+    }
+  }
+
+  // Есть ли вложения, по которым ещё идёт распознавание/распаковка (Send блокируется).
   function hasOcrInProgress() {
     for (var i = 0; i < pendingAttachments.length; i++) {
-      if (pendingAttachments[i].status === 'ocr-progress') return true;
+      var s = pendingAttachments[i].status;
+      if (s === 'ocr-progress' || s === 'extract-progress') return true;
     }
     return false;
   }
@@ -1375,11 +1686,21 @@
         iconClass = 'bi bi-arrow-clockwise spin';
         label = 'OCR ' + (a.sourceName || a.name) + ' ' + (a.progress || 0) + '%';
         chip.title = 'Идёт распознавание — отправка сообщения заблокирована до завершения';
+      } else if (a.status === 'extract-progress') {
+        chip.classList.add('chip-progress');
+        iconClass = 'bi bi-arrow-clockwise spin';
+        label = 'Извлечение ' + (a.sourceName || a.name);
+        chip.title = 'Сервер извлекает текст из документа — подожди завершения';
       } else if (a.status === 'ocr-error') {
         chip.classList.add('chip-error');
         iconClass = 'bi bi-exclamation-triangle';
         label = (a.sourceName || a.name) + ' — ошибка OCR';
         chip.title = 'Ошибка OCR: ' + (a.error || '');
+      } else if (a.status === 'extract-error') {
+        chip.classList.add('chip-error');
+        iconClass = 'bi bi-exclamation-triangle';
+        label = (a.sourceName || a.name) + ' — ошибка извлечения';
+        chip.title = 'Ошибка серверного извлекателя: ' + (a.error || '');
       } else if (a.status === 'ocr-empty') {
         chip.classList.add('chip-warn');
         iconClass = 'bi bi-eye-slash';
@@ -1389,6 +1710,10 @@
         iconClass = 'bi bi-card-text';
         label = a.name + ' (' + (a.charCount || 0) + ' симв.)';
         chip.title = 'OCR-результат из «' + (a.sourceName || a.name) + '»';
+      } else if (a.status === 'extract-done') {
+        iconClass = 'bi bi-file-earmark-text';
+        label = a.name + ' (' + (a.charCount || 0) + ' симв.)';
+        chip.title = 'Извлечено из «' + (a.sourceName || a.name) + '» серверным распаковщиком';
       } else {
         chip.title = a.name;
       }
@@ -1451,6 +1776,17 @@
           continue;
         }
         addImageForOcr(file);
+        continue;
+      }
+      // Office/PDF: FileReader.readAsText вернёт мусор, поэтому уходим на сервер.
+      // Лимит тоже свой — тут байт много (обычно >1 МБ, но <25 МБ Kestrel default).
+      if (isServerExtractableFile(file)) {
+        if (file.size > SERVER_EXTRACT_MAX_BYTES) {
+          alert('Файл «' + file.name + '» слишком большой (макс. '
+            + Math.round(SERVER_EXTRACT_MAX_BYTES / (1024 * 1024)) + ' МБ для docx/xlsx/pdf).');
+          continue;
+        }
+        addServerExtractFile(file);
         continue;
       }
       var maxBytes = attachmentMaxBytes();
@@ -1762,7 +2098,9 @@
       var attachmentsToSend = [];
       for (var i = 0; i < pendingAttachments.length; i++) {
         var a = pendingAttachments[i];
+        // Отсеиваем всё, что ещё крутится или упало с ошибкой: OCR-этапы и серверное извлечение.
         if (a.status === 'ocr-progress' || a.status === 'ocr-error') continue;
+        if (a.status === 'extract-progress' || a.status === 'extract-error') continue;
         attachmentsToSend.push({ name: a.name, content: a.content });
       }
       var hadAttachments = attachmentsToSend.length > 0;
@@ -1840,6 +2178,20 @@
               updateConfirmStatus(parsed.confirmStatus.id, parsed.confirmStatus.status);
               // Любой статус (running / done / rejected) означает, что выбор
               // сделан и стрим продолжается — гасим счётчик и возвращаем подпись.
+              stopConfirmCountdown();
+              setThinkingBarLabel(THINKING_LABEL_DEFAULT);
+              maybeAutoScroll();
+            }
+            if (parsed.question) {
+              // Режим Plan: модель просит уточнения через ask_user.
+              // Ждём ответа с тем же таймаутом, что и подтверждение PowerShell.
+              addQuestionBlock(parsed.question.id, parsed.question.questions || [], turn);
+              var qTimeout = (window.AppLimits && window.AppLimits.powershell_confirm_timeout_seconds) || 300;
+              startConfirmCountdown(qTimeout);
+              maybeAutoScroll();
+            }
+            if (parsed.questionStatus) {
+              updateQuestionStatus(parsed.questionStatus.id, parsed.questionStatus.status);
               stopConfirmCountdown();
               setThinkingBarLabel(THINKING_LABEL_DEFAULT);
               maybeAutoScroll();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -274,6 +275,19 @@ public class DeepSeekService
         }
         messages.Add(new DeepSeekMessage { Role = "system", Content = workdirNote });
 
+        // Текущая дата и время — отдельной системной директивой, формируется заново
+        // при КАЖДОМ запросе (в истории не хранится). Модель сама не знает "сейчас",
+        // а в длинных чатах легко теряет счёт дням — особенно критично для
+        // web_search, где нужна реальная точка отсчёта "свежих" новостей.
+        var now = DateTimeOffset.Now;
+        var dayOfWeekRu = now.ToString("dddd", new CultureInfo("ru-RU"));
+        var offset = now.Offset;
+        var offsetStr = (offset < TimeSpan.Zero ? "-" : "+") + offset.ToString("hh\\:mm");
+        var dateNote = $"Текущая дата и время: {now:yyyy-MM-dd} ({dayOfWeekRu}), {now:HH:mm}, часовой пояс UTC{offsetStr}. " +
+                       "Это источник истины о \"сегодня\"/\"сейчас\" — не полагайся на дату из своих знаний, " +
+                       "особенно при поиске в интернете (web_search) и при упоминании \"последних\"/\"свежих\" событий.";
+        messages.Add(new DeepSeekMessage { Role = "system", Content = dateNote });
+
         // Общий системный промпт (применяется ко всем режимам) — в истории не хранится.
         var commonPrompt = _config["Behavior:Common:SystemPrompt"];
         if (!string.IsNullOrWhiteSpace(commonPrompt))
@@ -303,10 +317,15 @@ public class DeepSeekService
         };
 
         // Инструменты: файловые — только при валидной рабочей директории;
-        // веб-чтение (fetch_url) — всегда (не требует рабочей папки).
+        // веб-чтение (fetch_url) — всегда (не требует рабочей папки);
+        // ask_user — только в режиме Plan (не имеет смысла в chat/code/custom).
         var tools = new List<ToolDefinition>();
         if (toolsEnabled) tools.AddRange(FileTools.Definitions);
+        // Генерация Office-файлов (create_docx/create_xlsx) — тоже требует рабочей папки.
+        if (toolsEnabled) tools.AddRange(DocumentGenerator.Definitions);
         tools.AddRange(WebTools.Definitions);
+        if (string.Equals(mode, "plan", StringComparison.OrdinalIgnoreCase))
+            tools.AddRange(PlanTools.Definitions);
         if (tools.Count > 0) body.Tools = tools;
 
         // ПРИМЕЧАНИЕ: раньше для режима code ставились body.Prefix="```" и
