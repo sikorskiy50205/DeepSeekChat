@@ -9,6 +9,7 @@
 - **Installer (.exe):** [DeepSeekChat-Setup.exe](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Setup-1.1.0.exe)
 - **Portable (.zip):** [DeepSeekChat-Portable.zip](https://github.com/sikorskiy50205/DeepSeekChat/releases/latest/download/DeepSeekChat-Portable-1.1.0.zip)
 - **YouTube:** [Нейросеть AI DeepSeek для работы и дома](https://youtu.be/zaieSM1iryM)
+- **YouTube:** [AI DeepSeekChat - глобальное обновление!](https://youtu.be/fhqiMUqCYC0)
 
 ---
 
